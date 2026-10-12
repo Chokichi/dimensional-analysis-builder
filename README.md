@@ -1,9 +1,15 @@
 # Dimensional Analysis Builder
 
-A drag-and-drop scaffold for teaching unit conversion by dimensional analysis
-(the "factor-label" method). Students assemble the conversion table themselves;
-the app never does the arithmetic for them, but it checks the answer they type
-and tells them what is wrong with their set-up.
+A drag-and-drop scaffold for teaching the factor-label method. Students assemble
+the conversion table themselves; the app never does the arithmetic for them, but
+it checks the answer they type and tells them what is wrong with their set-up.
+
+Two modes share one table, one feedback engine and one set of rules:
+
+| Mode | What a student converts |
+| --- | --- |
+| **Unit conversion** | 4.5 km to metres, 1.5 mi to cm, 250 kcal to kJ |
+| **Stoichiometry** | g of one substance to g of another through moles, including limiting-reactant questions |
 
 ```bash
 npm install
@@ -96,6 +102,54 @@ stops *convert 7.5 minutes to years*.
 To add a stem, edit `STEMS` in `src/data/problems.js`; `{q}` is replaced by the
 value and its unit.
 
+## Stoichiometry
+
+Stoichiometry *is* dimensional analysis — the only new idea is that a unit now
+carries a substance. Units are written `g|H2O` and `mol|O2`, and because
+cancellation in the table is a comparison on the unit, `mol H₂` can no more
+cancel `mol O₂` than grams could cancel seconds:
+
+> 1 mol Mg and 1 mol O₂ don't measure the same thing (moles of Mg vs moles of
+> O₂), so this fraction isn't equal to 1.
+
+That is the whole cancelling framework, and it falls out of the existing engine
+rather than being bolted on beside it.
+
+Two kinds of card come from the reaction:
+
+- **Molar mass**, from the periodic table — `1 mol H₂O = 18.02 g H₂O`
+- **Mole ratio**, from the balanced equation's coefficients — `2 mol H₂ = 1 mol O₂`
+
+Every pair of species in the reaction gets a ratio card, so choosing the right
+one is part of the exercise. Distractor values offer the right number attached
+to the wrong substance, which is the slip the species tagging is there to catch.
+
+### Limiting reactant
+
+A limiting-reactant question lays out two chains, one per starting amount, each
+with its own yield box. Below them the student says which reactant runs out
+first and what mass actually forms. All of it is graded together, and taking the
+larger yield — the standard mistake — is named directly:
+
+> Once a reactant runs out the reaction stops, so the answer is the smaller of
+> the two yields, not the larger or their sum.
+
+### The reaction library
+
+27 balanced equations across synthesis, combustion, decomposition, single and
+double replacement, and neutralisation, each toggleable per class. Every
+equation is parsed from the string it is written in, so the coefficients a
+student reads and the ones the mole-ratio cards are built from cannot drift
+apart, and every entry is checked to balance:
+
+```bash
+node --input-type=module -e "const r=await import('./src/data/reactions.js');let bad=0;for(const x of r.REACTIONS){const c=r.checkBalanced(x);if(!c.balanced){bad++;console.log('UNBALANCED',x.id,x.equation,c.offending)}}console.log('checked',r.REACTIONS.length,'| unbalanced',bad)"
+```
+
+Molar masses are computed from a formula parser that handles nested groups
+(`Al2(SO4)3`, `Ca(OH)2`) and quoted to 4 significant figures, matching the
+periodic table on the wall.
+
 ## Code map
 
 | File | Contents |
@@ -103,7 +157,13 @@ value and its unit.
 | `src/data/units.js` | 54 units, each with its quantity and a factor to the quantity's base unit. This is what grades the typed answer, independently of the path the student took. |
 | `src/data/conversionFactors.js` | The factor library. Add a row with the `F(...)` helper. |
 | `src/data/problems.js` | The written problems, the question generator, and its stem templates. |
-| `src/lib/engine.js` | Conversion, the factor graph (`findPath`, `reachableUnits`), table analysis, and answer grading. |
+| `src/lib/engine.js` | The shared engine: table analysis, cancellation, redundancy detection and grading, written against a small `domain` interface so both modes use it unchanged. |
+| `src/lib/useChain.js` | One conversion chain as a hook — a limiting-reactant question runs two side by side. |
+| `src/lib/formula.js` | Formula parsing and molar mass. |
+| `src/data/reactions.js` | The balanced-equation library and its balance check. |
+| `src/data/stoichiometry.js` | Species-tagged units, molar-mass and mole-ratio factors, and the stoichiometry domain. |
+| `src/data/stoichProblems.js` | Basic and limiting-reactant question generators. |
+| `src/modes/` | The two mode components; `App.jsx` is just the shell. |
 | `src/lib/dnd.jsx` | Pointer-event drag and drop with a tap-to-place and keyboard fallback. |
 | `src/components/` | Table, card bank, feedback panel, instructor drawer. |
 

@@ -1,3 +1,5 @@
+import { formulaLabel } from '../lib/formula.js';
+
 /**
  * Master unit table.
  *
@@ -87,9 +89,22 @@ export const UNITS = {
   kWh: { name: 'kilowatt-hour', quantity: 'energy', toBase: 3.6e6, system: 'metric' },
 };
 
-/** Superscript-aware label, e.g. cm3 -> cm³ */
+/**
+ * How a unit prints.
+ *
+ * Plain units get their trailing exponent raised (cm3 -> cm³). Stoichiometry
+ * units carry a substance after a pipe ("mol|H2O"), and there every digit is a
+ * subscript instead: mol H₂O. Handling both here means cards, drag ghosts,
+ * screen-reader labels and feedback all read correctly without each of them
+ * having to know which mode is on screen.
+ */
 export function unitLabel(symbol) {
-  return String(symbol).replace(/2$/, '²').replace(/3$/, '³');
+  const s = String(symbol);
+  if (s.includes('|')) {
+    const [dim, formula] = s.split('|');
+    return `${dim} ${formulaLabel(formula)}`;
+  }
+  return s.replace(/2$/, '²').replace(/3$/, '³');
 }
 
 export function unitName(symbol) {

@@ -1,8 +1,8 @@
 import { DraggableCard } from './Card.jsx';
 import { useDrag } from '../lib/dnd.jsx';
-import { unitLabel } from '../lib/engine.js';
+import { UNIT_DOMAIN } from '../lib/engine.js';
 
-function Slot({ slotId, card, placeholder, label, tone, cancelled, big = false }) {
+function Slot({ slotId, card, placeholder, label, tone, cancelled, domain, big = false }) {
   const { slotHandlers, hoverSlot, selected } = useDrag();
   const isHover = hoverSlot === slotId;
   const awaiting = Boolean(selected) && !card;
@@ -19,7 +19,7 @@ function Slot({ slotId, card, placeholder, label, tone, cancelled, big = false }
         .filter(Boolean)
         .join(' ')}
       aria-label={
-        card ? `${label}, holding ${card.value} ${unitLabel(card.unit)}` : `${label}, empty`
+        card ? `${label}, holding ${card.value} ${domain.label(card.unit)}` : `${label}, empty`
       }
       {...slotHandlers(slotId)}
     >
@@ -48,7 +48,12 @@ function Slot({ slotId, card, placeholder, label, tone, cancelled, big = false }
 export default function ConversionTable({
   table,
   analysis,
-  problem,
+  targetUnit,
+  domain = UNIT_DOMAIN,
+  scope = '',
+  startLabel = 'given',
+  answerLabel = 'your answer',
+  submitLabel = 'Check',
   showCancellation,
   showStatus,
   answer,
@@ -56,6 +61,7 @@ export default function ConversionTable({
   onAddColumn,
   onRemoveColumn,
 }) {
+  const slot = (id) => `${scope}${id}`;
   // Which slots hold a unit that has divided out? Walk the chain left to right.
   const cancelled = new Set();
   if (showCancellation) {
@@ -86,13 +92,14 @@ export default function ConversionTable({
     <div className="table-scroll">
       <div className="conv-table">
         <div className="term term-start">
-          <span className="term-label">given</span>
+          <span className="term-label">{startLabel}</span>
           <Slot
-            slotId="start"
+            slotId={slot('start')}
             card={table.start}
-            placeholder="drop the given value"
-            label="Given value"
+            placeholder="drop the given amount"
+            label="Given amount"
             tone="value"
+            domain={domain}
             cancelled={cancelled.has('start')}
             big
           />
@@ -116,18 +123,20 @@ export default function ConversionTable({
                 )}
               </span>
               <Slot
-                slotId={`col:${col.uid}:num`}
+                slotId={slot(`col:${col.uid}:num`)}
                 card={col.num}
                 placeholder="numerator"
                 label={`Conversion ${i + 1} numerator`}
+                domain={domain}
                 cancelled={cancelled.has(`col:${col.uid}:num`)}
               />
               <div className="fraction-bar" />
               <Slot
-                slotId={`col:${col.uid}:den`}
+                slotId={slot(`col:${col.uid}:den`)}
                 card={col.den}
                 placeholder="denominator"
                 label={`Conversion ${i + 1} denominator`}
+                domain={domain}
                 cancelled={cancelled.has(`col:${col.uid}:den`)}
               />
             </div>
@@ -145,24 +154,24 @@ export default function ConversionTable({
         </button>
 
         <div className="term term-result">
-          <span className="term-label">your answer</span>
+          <span className="term-label">{answerLabel}</span>
           <div className="answer-entry">
             <span className="equals" aria-hidden="true">=</span>
             <div className="answer-input">
               <input
-                id="answer"
+                id={`${scope}answer`}
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="answer"
-                aria-label={`Your answer in ${unitLabel(problem.target)}`}
+                aria-label={`Your answer in ${domain.label(targetUnit)}`}
                 value={answer}
                 onChange={(e) => onAnswerChange(e.target.value)}
               />
-              <span className="answer-unit">{unitLabel(problem.target)}</span>
+              <span className="answer-unit">{domain.label(targetUnit)}</span>
             </div>
             <button type="submit" className="btn primary check-btn">
-              Check
+              {submitLabel}
             </button>
           </div>
         </div>

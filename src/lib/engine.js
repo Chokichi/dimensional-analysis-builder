@@ -127,7 +127,33 @@ export function valueCard(value, unit, tag = '') {
 /*  analysing the student's table                                              */
 /* -------------------------------------------------------------------------- */
 
-const label = (c) => `${formatNum(c.value)} ${unitLabel(c.unit)}`;
+/**
+ * The two modes differ only in where factors and units come from, so the table
+ * analysis is written against this small interface and shared between them.
+ *
+ *   factor(id)   the factor a card belongs to, as { left, right, ... }
+ *   label(unit)  how a unit prints
+ *   quantity(u)  what a unit measures, for the "not the same thing" message
+ *   describe(f)  the factor written out, e.g. "1000 m = 1 km"
+ *   truth(p)     the correct answer to a problem, for grading
+ */
+export const UNIT_DOMAIN = {
+  factor: (id) => FACTORS_BY_ID[id],
+  label: unitLabel,
+  quantity: (u) => UNITS[u]?.quantity,
+  describe: (f) => describeFactor(f),
+  truth: (p) => convert(p.start.value, p.start.unit, p.target),
+  sig: 6,
+  // How a right answer is announced. Unit conversion really is an equality;
+  // stoichiometry is not, so the domain gets to word its own.
+  correctLine: (p, truth, d) =>
+    `${formatNum(p.start.value, d.sig)} ${d.label(p.start.unit)} = ${formatNum(
+      truth,
+      d.sig
+    )} ${d.label(p.target)}.`,
+};
+
+const label = (c, domain) => `${formatNum(c.value)} ${domain.label(c.unit)}`;
 
 /**
  * Inspect one conversion column on its own: are these two cards the two halves
@@ -136,7 +162,7 @@ const label = (c) => `${formatNum(c.value)} ${unitLabel(c.unit)}`;
  * Returns { status, message } where status is
  *   'ok' | 'empty' | 'partial' | 'not-equivalent' | 'same-side' | 'not-a-factor'
  */
-export function checkColumnPairing(column) {
+export function checkColumnPairing(column, domain = UNIT_DOMAIN) {
   const { num, den } = column;
   if (!num && !den) return { status: 'empty' };
   if (!num || !den) return { status: 'partial' };
@@ -154,32 +180,30 @@ export function checkColumnPairing(column) {
       return {
         status: 'same-side',
         message: `Both slots hold the same side of the same factor, so ${label(
-          num
-        )} / ${label(den)} just cancels to 1 and nothing converts. Use the two different sides.`,
+          num,
+          domain
+        )} / ${label(den, domain)} just cancels to 1 and nothing converts. Use the two different sides.`,
       };
     }
     return { status: 'ok' };
   }
 
-  const fa = FACTORS_BY_ID[num.factorId];
-  const fb = FACTORS_BY_ID[den.factorId];
-  const sameQuantity = fa.quantity === fb.quantity;
-  const numQ = UNITS[num.unit]?.quantity;
-  const denQ = UNITS[den.unit]?.quantity;
+  const fa = domain.factor(num.factorId);
+  const fb = domain.factor(den.factorId);
+  const numQ = domain.quantity(num.unit);
+  const denQ = domain.quantity(den.unit);
 
   let message;
   if (numQ !== denQ) {
     message =
-      `${label(num)} and ${label(den)} don't measure the same thing ` +
+      `${label(num, domain)} and ${label(den, domain)} don't measure the same thing ` +
       `(${numQ} vs ${denQ}), so this fraction isn't equal to 1. ` +
       `Both slots in one column must come from the same conversion factor.`;
-  } else if (sameQuantity) {
-    message =
-      `${label(num)} and ${label(den)} come from two different conversion factors ` +
-      `(${describeFactor(fa)} and ${describeFactor(fb)}), and they are not equal amounts. ` +
-      `A conversion fraction only works when the top and bottom are the two sides of one factor.`;
   } else {
-    message = `${label(num)} and ${label(den)} are not two sides of the same conversion factor.`;
+    message =
+      `${label(num, domain)} and ${label(den, domain)} come from two different conversion factors ` +
+      `(${domain.describe(fa)} and ${domain.describe(fb)}), and they are not equal amounts. ` +
+      `A conversion fraction only works when the top and bottom are the two sides of one factor.`;
   }
   return { status: 'not-equivalent', message };
 }
@@ -200,7 +224,7 @@ export function describeFactor(f) {
  *   issues: [{ level, columnIndex, message }]
  * }
  */
-export function analyzeTable(table, targetUnit) {
+export function analyzeTable(table, targetUnit, domain = UNIT_DOMAIN) {
   const issues = [];
   const columns = [];
 
@@ -217,7 +241,7 @@ export function analyzeTable(table, targetUnit) {
   let complete = Boolean(table.start);
 
   table.columns.forEach((col, i) => {
-    const pairing = checkColumnPairing(col);
+    const pairing = checkColumnPairing(col, domain);
     let cancel = 'unknown';
 
     if (pairing.status === 'empty') {
@@ -250,10 +274,10 @@ export function analyzeTable(table, targetUnit) {
         level: 'error',
         columnIndex: i,
         message:
-          `Nothing cancels in column ${i + 1}: you are carrying ${unitLabel(
+          `Nothing cancels in column ${i + 1}: you are carrying ${domain.label(
             running
-          )} into it, but the denominator is ${unitLabel(col.den.unit)}. ` +
-          `Flip this factor so ${unitLabel(running)} sits on the bottom.`,
+          )} into it, but the denominator is ${domain.label(col.den.unit)}. ` +
+          `Flip this factor so ${domain.label(running)} sits on the bottom.`,
       });
     } else if (running) {
       cancel = 'yes';
@@ -282,15 +306,15 @@ export function analyzeTable(table, targetUnit) {
       columns[first.i].redundant = true;
       columns[later.i].redundant = true;
 
-      const from = unitLabel(first.col.den.unit);
-      const to = unitLabel(first.col.num.unit);
+      const from = domain.label(first.col.den.unit);
+      const to = domain.label(first.col.num.unit);
       const adjacent = later.i === first.i + 1;
       issues.push({
         level: 'redundant',
         columnIndex: later.i,
         message:
-          `Conversions ${first.i + 1} and ${later.i + 1} both use ${describeFactor(
-            FACTORS_BY_ID[first.col.num.factorId]
+          `Conversions ${first.i + 1} and ${later.i + 1} both use ${domain.describe(
+            domain.factor(first.col.num.factorId)
           )}, once each way: ${first.i + 1} converts ${from} → ${to} and ${
             later.i + 1
           } converts ${to} → ${from}, so they undo each other` +
@@ -307,9 +331,9 @@ export function analyzeTable(table, targetUnit) {
     issues.push({
       level: 'error',
       columnIndex: -1,
-      message: `Your units cancel down to ${unitLabel(
+      message: `Your units cancel down to ${domain.label(
         finalUnit
-      )}, but the question asks for ${unitLabel(targetUnit)}. Add another conversion.`,
+      )}, but the question asks for ${domain.label(targetUnit)}. Add another conversion.`,
     });
     complete = false;
   }
@@ -332,7 +356,7 @@ function closeTo(a, b, tol = REL_TOL) {
  * Grade a typed answer against the true conversion, using the student's own
  * table to explain *why* a wrong answer is wrong.
  */
-export function checkAnswer({ raw, problem, table }) {
+export function checkAnswer({ raw, problem, table, domain = UNIT_DOMAIN }) {
   const typed = parseStudentNumber(raw);
   if (!isFinite(typed)) {
     return {
@@ -342,8 +366,9 @@ export function checkAnswer({ raw, problem, table }) {
     };
   }
 
-  const truth = convert(problem.start.value, problem.start.unit, problem.target);
-  const analysis = analyzeTable(table, problem.target);
+  const truth = domain.truth(problem);
+  const sig = domain.sig ?? 6;
+  const analysis = analyzeTable(table, problem.target, domain);
 
   const redundancies = analysis.issues
     .filter((i) => i.level === 'redundant')
@@ -355,18 +380,12 @@ export function checkAnswer({ raw, problem, table }) {
       status: 'correct',
       title: 'Correct!',
       message: !setupOk
-        ? `${formatNum(truth)} ${unitLabel(
+        ? `${formatNum(truth, sig)} ${domain.label(
             problem.target
           )} is the right number — but your conversion table above is not finished, so make sure you can show the work.`
         : redundancies.length
-          ? `${formatNum(problem.start.value)} ${unitLabel(
-              problem.start.unit
-            )} = ${formatNum(truth)} ${unitLabel(
-              problem.target
-            )}. Your units cancel — but the table takes a detour it does not need.`
-          : `${formatNum(problem.start.value)} ${unitLabel(
-              problem.start.unit
-            )} = ${formatNum(truth)} ${unitLabel(problem.target)}. Your set-up cancels cleanly too.`,
+          ? `${domain.correctLine(problem, truth, domain)} Your units cancel — but the table takes a detour it does not need.`
+          : `${domain.correctLine(problem, truth, domain)} Your set-up cancels cleanly too.`,
       hints: redundancies.slice(0, 3),
       truth,
     };
@@ -414,7 +433,7 @@ export function checkAnswer({ raw, problem, table }) {
   return {
     status: 'incorrect',
     title: 'Not quite',
-    message: `You entered ${formatNum(typed)} ${unitLabel(problem.target)}.`,
+    message: `You entered ${formatNum(typed, sig)} ${domain.label(problem.target)}.`,
     hints: [...new Set(hints)].slice(0, 3),
   };
 }
