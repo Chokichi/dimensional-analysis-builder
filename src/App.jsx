@@ -6,6 +6,7 @@ import ConvertMode from './modes/ConvertMode.jsx';
 import StoichMode from './modes/StoichMode.jsx';
 import { DEFAULT_ENABLED_IDS } from './data/conversionFactors.js';
 import { DEFAULT_REACTION_IDS } from './data/reactions.js';
+import { modeFromUrl, syncModeToUrl } from './lib/startMode.js';
 
 const STORE_KEY = 'dimensional-analysis-builder.v2';
 
@@ -39,7 +40,9 @@ function loadStored() {
 export default function App() {
   const stored = useRef(loadStored()).current;
 
-  const [mode, setMode] = useState(stored.mode ?? 'convert');
+  // ?m= wins over whatever was last used on this device, so a link always
+  // opens where the teacher meant it to.
+  const [mode, setMode] = useState(() => modeFromUrl() ?? stored.mode ?? 'convert');
   const [enabledIds, setEnabledIds] = useState(stored.enabledIds ?? DEFAULT_ENABLED_IDS);
   const [reactionIds, setReactionIds] = useState(stored.reactionIds ?? DEFAULT_REACTION_IDS);
   const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, ...(stored.options ?? {}) });
@@ -62,6 +65,10 @@ export default function App() {
       /* private browsing, quota -- settings just will not persist */
     }
   }, [mode, enabledIds, reactionIds, options]);
+
+  useEffect(() => {
+    syncModeToUrl(mode);
+  }, [mode]);
 
   useEffect(() => {
     if (!nudge) return undefined;

@@ -102,6 +102,23 @@ stops *convert 7.5 minutes to years*.
 To add a stem, edit `STEMS` in `src/data/problems.js`; `{q}` is replaced by the
 value and its unit.
 
+## Starting in a particular mode
+
+Add `?m=` to the link:
+
+| Link | Opens in |
+| --- | --- |
+| `?m=c` | Unit conversion |
+| `?m=s` | Stoichiometry |
+
+`convert`, `conversion`, `unit`, `units` and `stoich`, `stoichiometry`, `chem`
+work too, so a link is hard to get wrong. The parameter beats whatever mode was
+last used on that device, which is what makes it useful for handing a class a
+link. Switching mode in the app rewrites `?m=` in place — without adding history
+entries, so Back still leaves the page — so the address bar is always a link to
+exactly what is on screen. An unrecognised value is ignored rather than
+treated as an error.
+
 ## Stoichiometry
 
 Stoichiometry *is* dimensional analysis — the only new idea is that a unit now
