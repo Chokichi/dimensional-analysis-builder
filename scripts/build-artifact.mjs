@@ -6,7 +6,7 @@
  * <!doctype>/<head>/<body>, so the output here is body-level content with the
  * stylesheet and the script inlined.
  *
- *   npm run build:artifact [outputPath]
+ *   npm run build:artifact [outputPath] [pageTitle]
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const out = process.argv[2] ?? join(dist, 'artifact.html');
+const title = process.argv[3] ?? 'Dimensional Analysis Builder';
 
 const assets = readdirSync(join(dist, 'assets'));
 const pick = (ext) => {
@@ -34,7 +35,7 @@ const js = pick('.js').replace(/<\/script/gi, '<\\/script');
 
 writeFileSync(
   out,
-  `<title>Dimensional Analysis Builder</title>
+  `<title>${title}</title>
 <style>
 ${css}
 </style>
