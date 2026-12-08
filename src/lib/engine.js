@@ -425,6 +425,18 @@ export function checkAnswer({ raw, problem, table, domain = UNIT_DOMAIN }) {
     }
   }
 
+  // The table is right but the number typed is not, so the slip is in the
+  // calculator. Only said when nothing sharper explains it -- if the answer is
+  // a clean power of ten out, that hint already names the slip and this one
+  // would just be noise. The right number is deliberately not given.
+  const tableRight = analysis.complete && closeTo(analysis.value, truth);
+  const typedMatchesTable = isFinite(analysis.value) && closeTo(typed, analysis.value, 0.005);
+  if (tableRight && !typedMatchesTable && !hints.length) {
+    hints.push(
+      'Your table is set up correctly — the slip is in the arithmetic. Multiply everything on top, divide by everything underneath, and check again.'
+    );
+  }
+
   for (const issue of analysis.issues) {
     if (issue.level === 'error') hints.push(issue.message);
   }

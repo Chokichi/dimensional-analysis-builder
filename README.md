@@ -47,7 +47,9 @@ Structural feedback appears live as the table is built:
 | The same factor used once each way | *Conversions 1 and 4 both use 1,000 m = 1 km, once each way: 1 converts km → m and 4 converts m → km, so they undo each other.* |
 
 Answer feedback adds diagnosis: off by a power of ten, a factor used upside
-down, or arithmetic that matches a table that is itself wrong.
+down, arithmetic that matches a table that is itself wrong — or the reverse, a
+correct table with a slip on the calculator, which is said only when nothing
+sharper explains the answer.
 
 A round trip is a note, not an error: the arithmetic still lands on the right
 answer, so the verdict stays *Correct* and the wasted columns are marked in the
@@ -151,6 +153,43 @@ larger yield — the standard mistake — is named directly:
 > Once a reactant runs out the reaction stops, so the answer is the smaller of
 > the two yields, not the larger or their sum.
 
+### Solution stoichiometry
+
+Volumes join grams and moles as units, and they are tagged by solution too, so
+the cancelling framework extends without new rules:
+
+> 25.0 mL HCl and 25.0 mL NaOH don't measure the same thing (milliliters of HCl
+> solution vs milliliters of NaOH solution).
+
+Two more kinds of card appear: **molarity**, read off the solution's label —
+`1 L HCl = 0.100 mol HCl` — and **milliliters to liters** for each solution.
+Molar masses are left out, since nothing is weighed. Values keep the figures
+they were written with: a card says `0.100`, not `0.1`, and the feedback keeps
+its zeros (`0.0750 M`), because in chemistry a trailing zero is information.
+
+**Find a molarity** is two calculations, deliberately kept apart:
+
+1. The chain runs from the known solution to *moles* of the other —
+   mL → L → mol → mol — and stops there. It can be checked on its own.
+2. A separate step divides those moles by the other solution's volume, with the
+   definition shown as a fraction above the answer box.
+
+Step 2's feedback tests a wrong molarity against the usual wrong routes and
+names the one taken: dividing by milliliters (1000× too small), dividing by the
+*other* solution's volume, inverting the ratio, or — if step 1 was wrong but the
+division of the student's own moles is right — *"Step 2 follows correctly from
+your step 1; fix the moles"*, so nobody rebuilds a correct step.
+
+**Find a volume** is one chain end to end: mL A → L A → mol A → mol B → L B →
+mL B. Five columns, which is exactly the length of the honest calculation.
+
+Only reactions that happen in water are used — the neutralisations and double
+replacements — and Ca(OH)₂ is never offered as a solution, since at about
+0.02 M a question about 1.50 M limewater would teach something false. Answers
+stay in burette-readable bands (5–100 mL, 0.02–2.5 M). The distractors are the
+real traps: the right number on the wrong solution, the number read as liters
+instead of milliliters, and — in a molarity question — the other volume.
+
 ### The reaction library
 
 27 balanced equations across synthesis, combustion, decomposition, single and
@@ -179,7 +218,7 @@ periodic table on the wall.
 | `src/lib/formula.js` | Formula parsing and molar mass. |
 | `src/data/reactions.js` | The balanced-equation library and its balance check. |
 | `src/data/stoichiometry.js` | Species-tagged units, molar-mass and mole-ratio factors, and the stoichiometry domain. |
-| `src/data/stoichProblems.js` | Basic and limiting-reactant question generators. |
+| `src/data/stoichProblems.js` | Question generators: grams to grams, limiting reactant, find a molarity, find a volume. |
 | `src/modes/` | The two mode components; `App.jsx` is just the shell. |
 | `src/lib/dnd.jsx` | Pointer-event drag and drop with a tap-to-place and keyboard fallback. |
 | `src/components/` | Table, card bank, feedback panel, instructor drawer. |

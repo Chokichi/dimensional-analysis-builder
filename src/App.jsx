@@ -17,7 +17,7 @@ const DEFAULT_OPTIONS = {
   showDistractors: true,
   source: 'mixed', // 'presets' | 'generated' | 'mixed'
   genSteps: 0,
-  stoichKind: 'mixed', // 'basic' | 'limiting' | 'mixed'
+  stoichKinds: ['basic', 'limiting', 'molarity', 'volume'],
 };
 
 const MODES = [

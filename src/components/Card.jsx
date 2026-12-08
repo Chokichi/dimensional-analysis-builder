@@ -8,7 +8,9 @@ import { useDrag } from '../lib/dnd.jsx';
 export function CardFace({ card, cancelled = false, tone = 'factor', compact = false }) {
   return (
     <span className={`card-face tone-${tone}${compact ? ' compact' : ''}`}>
-      <span className="card-num">{formatNum(card.value)}</span>
+      {/* A card can carry its written form, so 0.100 M stays 0.100 rather than
+          collapsing to 0.1 -- in chemistry the trailing zeros are information. */}
+      <span className="card-num">{card.display ?? formatNum(card.value)}</span>
       <span className={`card-unit${cancelled ? ' cancelled' : ''}`}>
         {unitLabel(card.unit)}
       </span>
@@ -26,7 +28,7 @@ export function DraggableCard({ card, source, tone = 'factor', cancelled = false
     <button
       type="button"
       className={`card${selected ? ' selected' : ''}${beingDragged ? ' source-dim' : ''}`}
-      title={title ?? `${formatNum(card.value)} ${unitName(card.unit)}`}
+      title={title ?? `${card.display ?? formatNum(card.value)} ${unitName(card.unit)}`}
       aria-pressed={selected}
       {...dragHandlers(card, source)}
     >

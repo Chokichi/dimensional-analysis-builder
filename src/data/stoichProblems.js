@@ -1,6 +1,6 @@
 import { REACTIONS, REACTIONS_BY_ID, speciesOf, equationLabel } from './reactions.js';
 import { formulaLabel, molarMass } from '../lib/formula.js';
-import { unit, yieldFrom, stoichLabel } from './stoichiometry.js';
+import { unit, yieldFrom, stoichLabel, molesFromSolution } from './stoichiometry.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -151,18 +151,223 @@ export function generateLimitingProblem(reactionIds, { avoid = null } = {}) {
   return null;
 }
 
-export function generateStoichProblem(reactionIds, { kind = 'mixed', avoid = null } = {}) {
-  const wantLimiting =
-    kind === 'limiting' || (kind === 'mixed' && Math.random() < 0.4);
-  if (wantLimiting) {
-    const p = generateLimitingProblem(reactionIds, { avoid });
-    if (p) return p;
+/* --------------------------- solution stoichiometry ---------------------------- */
+
+/**
+ * Only reactions that happen in water make sense with volumes and molarities:
+ * nobody titrates methane. Neutralisations and precipitations qualify.
+ */
+const AQUEOUS = ['neutralisation', 'double replacement'];
+
+// Ca(OH)2 is only sparingly soluble (around 0.02 M), so a question offering
+// 1.50 M limewater would teach something false. Leave it out of solutions.
+const NOT_A_SOLUTION = new Set(['Ca(OH)2']);
+
+/** Written with their significant figures, the way a label on a bottle reads. */
+const MOLARITIES = [
+  '0.0500', '0.100', '0.125', '0.150', '0.200', '0.250', '0.300', '0.400',
+  '0.500', '0.750', '1.00', '1.50', '2.00',
+];
+const VOLUMES = [
+  '10.0', '12.5', '15.0', '20.0', '25.0', '30.0', '35.0', '40.0', '50.0', '75.0', '100.0',
+];
+
+// Burette-readable volumes and molarities a stockroom would actually stock.
+const SENSIBLE_MOLARITY = { min: 0.02, max: 2.5 };
+const SENSIBLE_VOLUME = { min: 5, max: 100 };
+const within = (x, { min, max }) => isFinite(x) && x >= min && x <= max;
+
+/** Two reactants that are both genuinely in solution, in random order. */
+function solutionPair(reaction) {
+  const usable = reaction.reactants.filter((t) => !NOT_A_SOLUTION.has(t.formula));
+  if (usable.length < 2) return null;
+  const [a, b] = Math.random() < 0.5 ? usable : [usable[1], usable[0]];
+  return { a, b };
+}
+
+const MOLARITY_ASKS = {
+  neutralisation: [
+    'A {vB} mL sample of {B} is titrated with {MA} M {A}. The endpoint is reached after {vA} mL. What is the molarity of the {B}?',
+    'It takes {vA} mL of {MA} M {A} to neutralize {vB} mL of {B} solution. What is the molarity of the {B}?',
+  ],
+  'double replacement': [
+    '{vA} mL of {MA} M {A} reacts completely with {vB} mL of {B} solution. What is the molarity of the {B}?',
+    'It takes {vA} mL of {MA} M {A} to react completely with a {vB} mL sample of {B} solution. Find the molarity of the {B}.',
+  ],
+};
+
+const VOLUME_ASKS = {
+  neutralisation: [
+    'How many milliliters of {MB} M {B} are needed to neutralize {vA} mL of {MA} M {A}?',
+    'What volume of {MB} M {B}, in mL, exactly neutralizes {vA} mL of {MA} M {A}?',
+  ],
+  'double replacement': [
+    'What volume of {MB} M {B}, in mL, is needed to react completely with {vA} mL of {MA} M {A}?',
+    'How many milliliters of {MB} M {B} will exactly react with {vA} mL of {MA} M {A}?',
+  ],
+};
+
+const fill = (template, values) =>
+  Object.entries(values).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, v), template);
+
+/**
+ * Find a molarity, in two calculations.
+ *
+ * The chain runs from the known solution to *moles* of the other one -- mL A to
+ * L A to mol A to mol B -- and stops there. Dividing those moles by the other
+ * solution's volume is a separate step, done afterwards, so the two ideas
+ * (stoichiometry, then what molarity means) are not blurred into one table.
+ */
+export function generateMolarityProblem(reactionIds, { avoid = null } = {}) {
+  const pool = REACTIONS.filter((r) => reactionIds.includes(r.id) && AQUEOUS.includes(r.category));
+  if (!pool.length) return null;
+
+  for (let tries = 0; tries < 120; tries++) {
+    const reaction = pick(pool);
+    const pair = solutionPair(reaction);
+    if (!pair) continue;
+    const { a, b } = pair;
+    const vA = pick(VOLUMES);
+    const MA = pick(MOLARITIES);
+    const vB = pick(VOLUMES);
+
+    const molesB = molesFromSolution(reaction, Number(vA), a.formula, b.formula, Number(MA));
+    const answer = molesB / (Number(vB) / 1000);
+    if (!within(answer, SENSIBLE_MOLARITY)) continue;
+    if (avoid && avoid.reactionId === reaction.id && avoid.kind === 'molarity') continue;
+
+    const values = {
+      vA, MA, vB, A: formulaLabel(a.formula), B: formulaLabel(b.formula),
+    };
+    return {
+      id: `mo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      mode: 'stoich',
+      kind: 'molarity',
+      reactionId: reaction.id,
+      start: { value: Number(vA), display: vA, unit: unit('mL', a.formula) },
+      startMolarity: Number(MA),
+      target: unit('mol', b.formula), // the chain stops at moles
+      unknown: { formula: b.formula, volumeML: Number(vB), display: vB },
+      solutions: [
+        { formula: a.formula, molarity: MA },
+        { formula: b.formula, molarity: null }, // what the student is finding
+      ],
+      context: fill(pick(MOLARITY_ASKS[reaction.category]), values),
+    };
   }
-  return generateBasicProblem(reactionIds, { avoid });
+  return null;
+}
+
+/**
+ * Find the volume of a second solution. One chain, end to end:
+ * mL A -> L A -> mol A -> mol B -> L B -> mL B.
+ */
+export function generateVolumeProblem(reactionIds, { avoid = null } = {}) {
+  const pool = REACTIONS.filter((r) => reactionIds.includes(r.id) && AQUEOUS.includes(r.category));
+  if (!pool.length) return null;
+
+  for (let tries = 0; tries < 120; tries++) {
+    const reaction = pick(pool);
+    const pair = solutionPair(reaction);
+    if (!pair) continue;
+    const { a, b } = pair;
+    const vA = pick(VOLUMES);
+    const MA = pick(MOLARITIES);
+    const MB = pick(MOLARITIES);
+
+    const molesB = molesFromSolution(reaction, Number(vA), a.formula, b.formula, Number(MA));
+    const answer = (molesB / Number(MB)) * 1000;
+    if (!within(answer, SENSIBLE_VOLUME)) continue;
+    if (avoid && avoid.reactionId === reaction.id && avoid.kind === 'volume') continue;
+
+    const values = {
+      vA, MA, MB, A: formulaLabel(a.formula), B: formulaLabel(b.formula),
+    };
+    return {
+      id: `vo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      mode: 'stoich',
+      kind: 'volume',
+      reactionId: reaction.id,
+      start: { value: Number(vA), display: vA, unit: unit('mL', a.formula) },
+      startMolarity: Number(MA),
+      target: unit('mL', b.formula),
+      solutions: [
+        { formula: a.formula, molarity: MA },
+        { formula: b.formula, molarity: MB },
+      ],
+      context: fill(pick(VOLUME_ASKS[reaction.category]), values),
+    };
+  }
+  return null;
+}
+
+/**
+ * `kind` is one of 'basic', 'limiting', 'molarity', 'volume'; a family --
+ * 'mixed' (the two mass kinds), 'solution' (the two solution kinds), 'all';
+ * or an array of kinds to choose between.
+ */
+/** The kinds an instructor can tick, in the order a course meets them. */
+export const STOICH_KINDS = [
+  { id: 'basic', label: 'Grams to grams', note: 'one chain through moles' },
+  { id: 'limiting', label: 'Limiting reactant', note: 'two chains, then compare' },
+  { id: 'molarity', label: 'Find a molarity', note: 'moles first, then molarity as its own step' },
+  { id: 'volume', label: 'Find a volume', note: 'mL of one solution to mL of another' },
+];
+export const SOLUTION_KINDS = ['molarity', 'volume'];
+export const AQUEOUS_CATEGORIES = AQUEOUS;
+
+export function generateStoichProblem(reactionIds, { kind = 'mixed', avoid = null } = {}) {
+  const FAMILIES = {
+    mixed: ['basic', 'basic', 'limiting'],
+    solution: ['molarity', 'volume'],
+    all: ['basic', 'limiting', 'molarity', 'volume'],
+  };
+  // An instructor's checklist arrives as an array of kinds to draw from.
+  const choice = Array.isArray(kind)
+    ? pick(kind.length ? kind : ['basic'])
+    : FAMILIES[kind]
+      ? pick(FAMILIES[kind])
+      : kind;
+  const make = {
+    basic: generateBasicProblem,
+    limiting: generateLimitingProblem,
+    molarity: generateMolarityProblem,
+    volume: generateVolumeProblem,
+  }[choice] ?? generateBasicProblem;
+
+  // The chosen kind may be impossible with the reactions switched on (no
+  // aqueous reaction enabled, say); fall back rather than show nothing.
+  return make(reactionIds, { avoid }) ?? generateBasicProblem(reactionIds, { avoid });
+}
+
+/**
+ * Near misses for a solution problem: the right number on the wrong solution,
+ * the right number read as litres instead of millilitres, and -- when the
+ * question gives a second volume -- that volume, which is the most tempting
+ * wrong place to start.
+ */
+function solutionValueBank(problem) {
+  const { start } = problem;
+  const a = start.unit.split('|')[1];
+  const b = problem.solutions.find((x) => x.formula !== a).formula;
+  const cards = [
+    { value: start.value, display: start.display, unit: unit('mL', a) },
+    { value: start.value, display: start.display, unit: unit('mL', b) },
+    { value: start.value, display: start.display, unit: unit('L', a) },
+  ];
+  if (problem.kind === 'molarity') {
+    cards.push({
+      value: problem.unknown.volumeML,
+      display: problem.unknown.display,
+      unit: unit('mL', b),
+    });
+  }
+  return cards;
 }
 
 /** Candidate starting-value cards: the real one plus near misses. */
 export function stoichValueBank(problem, index = 0) {
+  if (problem.solutions) return solutionValueBank(problem);
   const given = problem.kind === 'limiting' ? problem.given[index] : problem.start;
   const reaction = REACTIONS_BY_ID[problem.reactionId];
   const cards = [{ value: given.value, unit: given.unit }];

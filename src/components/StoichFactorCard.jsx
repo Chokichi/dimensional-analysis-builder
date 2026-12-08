@@ -9,9 +9,16 @@ import { stoichFactorCard } from '../data/stoichiometry.js';
  * Molar masses and mole ratios look the same and behave the same; only the
  * accent colour distinguishes where each came from.
  */
+const TONE = {
+  'molar-mass': 'system-metric',
+  molarity: 'system-metric',
+  volume: 'system-imperial',
+  'mole-ratio': 'system-bridge',
+};
+
 export default function StoichFactorCard({ factor }) {
   return (
-    <div className={`factor ${factor.kind === 'molar-mass' ? 'system-metric' : 'system-bridge'}`}>
+    <div className={`factor ${TONE[factor.kind] ?? 'system-bridge'}`}>
       <DraggableCard card={stoichFactorCard(factor.id, 'left')} tone="factor" />
       <span className="factor-eq" aria-label="equals">=</span>
       <DraggableCard card={stoichFactorCard(factor.id, 'right')} tone="factor" />

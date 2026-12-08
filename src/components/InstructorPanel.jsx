@@ -13,6 +13,7 @@ import {
   equationLabel,
 } from '../data/reactions.js';
 import { describeFactor, findPath } from '../lib/engine.js';
+import { STOICH_KINDS, SOLUTION_KINDS, AQUEOUS_CATEGORIES } from '../data/stoichProblems.js';
 
 const TIER_LABELS = { 1: 'One step', 2: 'Two steps', 3: 'Multi-step' };
 
@@ -194,25 +195,52 @@ export default function InstructorPanel({
           )}
 
           {/* ----------------------------- problems ------------------------------ */}
-          {tab === 'problems' && stoich && (
-            <section className="lib-group">
-              <h3>Question type</h3>
-              <Seg
-                value={options.stoichKind ?? 'mixed'}
-                options={[['basic', 'Basic'], ['mixed', 'Both'], ['limiting', 'Limiting reactant']]}
-                onChange={(v) => setOptions({ ...options, stoichKind: v })}
-              />
-              <p className="hint-text">
-                Basic questions run one chain: grams of one substance to grams of another, through
-                moles. Limiting-reactant questions give two starting amounts and ask which one runs
-                out first. Both are generated fresh every time from the reactions you have enabled,
-                so the supply is endless.
-              </p>
-              <div className="row-actions">
-                <button type="button" className="btn tiny" onClick={() => onGenerate()}>Generate one now</button>
-              </div>
-            </section>
-          )}
+          {tab === 'problems' && stoich && (() => {
+            const kinds = options.stoichKinds ?? ['basic'];
+            const toggleKind = (id) => {
+              const next = kinds.includes(id) ? kinds.filter((k) => k !== id) : [...kinds, id];
+              setOptions({ ...options, stoichKinds: next });
+            };
+            const wantsSolutions = kinds.some((k) => SOLUTION_KINDS.includes(k));
+            const hasAqueous = REACTIONS.some(
+              (r) => reactionsOn.has(r.id) && AQUEOUS_CATEGORIES.includes(r.category)
+            );
+            return (
+              <section className="lib-group">
+                <h3>Question types</h3>
+                <p className="hint-text">
+                  New problem picks at random from the types ticked here. Every one is generated
+                  fresh from the reactions you have enabled, so the supply is endless.
+                </p>
+                <ul className="lib-list">
+                  {STOICH_KINDS.map((k) => (
+                    <li key={k.id}>
+                      <label className="check">
+                        <input type="checkbox" checked={kinds.includes(k.id)} onChange={() => toggleKind(k.id)} />
+                        <span className="check-text">
+                          {k.label}
+                          <em className="sub">{k.note}</em>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {kinds.length === 0 && (
+                  <p className="hint-text">Nothing is ticked, so New problem falls back to grams to grams.</p>
+                )}
+                {wantsSolutions && !hasAqueous && (
+                  <p className="hint-text">
+                    Solution questions need a neutralisation or double-replacement reaction, and none
+                    is switched on — enable one under Reactions, or these types will fall back to
+                    grams to grams.
+                  </p>
+                )}
+                <div className="row-actions">
+                  <button type="button" className="btn tiny" onClick={() => onGenerate()}>Generate one now</button>
+                </div>
+              </section>
+            );
+          })()}
 
           {tab === 'problems' && !stoich && (
             <>

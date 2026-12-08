@@ -28,22 +28,55 @@ export function speciesLabel(u) {
   return formulaLabel(String(u).split('|')[1]);
 }
 
+const DIM_NOUN = { mol: 'moles', g: 'grams', L: 'liters', mL: 'milliliters' };
+
 /** Spoken form, for the "these don't measure the same thing" message. */
 export function stoichQuantity(u) {
   const [dim, formula] = String(u).split('|');
-  const noun = dim === 'mol' ? 'moles' : 'grams';
-  return `${noun} of ${formulaLabel(formula)}`;
+  const noun = DIM_NOUN[dim] ?? dim;
+  // A volume is a volume *of solution*, which is what makes "milliliters of
+  // HCl solution" and "milliliters of NaOH solution" different units.
+  const of = dim === 'L' || dim === 'mL' ? 'solution' : '';
+  return `${noun} of ${formulaLabel(formula)}${of ? ' ' + of : ''}`;
 }
+
+/**
+ * A number to `n` significant figures, trailing zeros kept: 0.15 -> "0.150".
+ * formatNum() tidies numbers for general display by dropping them, which is
+ * wrong here -- a chemistry answer's last zero says how precise it is.
+ */
+export function sigfig(x, n = 3) {
+  if (!isFinite(x)) return '—';
+  if (x === 0) return '0';
+  const s = x.toPrecision(n);
+  if (!s.includes('e')) return s;
+  const exp = Math.floor(Math.log10(Math.abs(x)));
+  return exp < 0 ? x.toFixed(n - 1 - exp) : Math.round(x).toString();
+}
+
+/** Significant figures in a written measurement: "100.0" -> 4, "12.5" -> 3. */
+export function sigfigsIn(written) {
+  const digits = String(written).replace(/^[-+]?0*\.?0*/, '').replace('.', '');
+  return String(written).includes('.') ? digits.length : digits.replace(/0+$/, '').length;
+}
+
+/** Is this unit a volume of solution rather than an amount of substance? */
+export const isVolumeUnit = (u) => ['L', 'mL'].includes(unitDim(u));
 
 /* -------------------------------------------------------------------------- */
 /*  factors                                                                    */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Two kinds of factor, encoded in the id so cards stay plain data:
+ * Four kinds of factor, encoded in the id so cards stay plain data:
  *
  *   mm|H2O            1 mol H₂O = 18.02 g H₂O      (molar mass)
  *   rx|haber|N2|NH3   1 mol N₂  = 2 mol NH₃        (mole ratio)
+ *   M|HCl|0.1         1 L HCl   = 0.1 mol HCl      (molarity of a solution)
+ *   vol|HCl           1000 mL HCl = 1 L HCl        (millilitres of that solution)
+ *
+ * The molarity carries its value in the id because it belongs to one problem's
+ * solution, not to the substance: 0.1 M HCl and 2 M HCl are different factors.
  */
 export function stoichFactor(id) {
   const parts = String(id).split('|');
@@ -72,25 +105,73 @@ export function stoichFactor(id) {
     };
   }
 
+  if (parts[0] === 'M') {
+    const [, formula, molarity] = parts;
+    return {
+      id,
+      kind: 'molarity',
+      molarity: Number(molarity),
+      left: { value: 1, unit: unit('L', formula) },
+      right: { value: Number(molarity), display: molarity, unit: unit('mol', formula) },
+    };
+  }
+
+  if (parts[0] === 'vol') {
+    const formula = parts[1];
+    return {
+      id,
+      kind: 'volume',
+      left: { value: 1000, unit: unit('mL', formula) },
+      right: { value: 1, unit: unit('L', formula) },
+    };
+  }
+
   throw new Error(`unknown stoichiometry factor "${id}"`);
 }
 
+const written = (side) => side.display ?? formatNum(side.value);
+
 export function describeStoichFactor(f) {
-  return `${formatNum(f.left.value)} ${stoichLabel(f.left.unit)} = ${formatNum(
-    f.right.value
-  )} ${stoichLabel(f.right.unit)}`;
+  return `${written(f.left)} ${stoichLabel(f.left.unit)} = ${written(f.right)} ${stoichLabel(
+    f.right.unit
+  )}`;
 }
 
-/** Every factor card a reaction offers: a molar mass each, and every mole ratio. */
-export function factorsForReaction(reaction) {
+/** The mole ratios a reaction offers: every pair of species, both ways round. */
+function ratioIds(reaction) {
   const species = speciesOf(reaction);
-  const ids = species.map((t) => `mm|${t.formula}`);
+  const ids = [];
   for (let i = 0; i < species.length; i++) {
     for (let j = i + 1; j < species.length; j++) {
       ids.push(`rx|${reaction.id}|${species[i].formula}|${species[j].formula}`);
     }
   }
-  return ids.map(stoichFactor);
+  return ids;
+}
+
+/** Every factor card a reaction offers: a molar mass each, and every mole ratio. */
+export function factorsForReaction(reaction) {
+  const ids = speciesOf(reaction).map((t) => `mm|${t.formula}`);
+  return [...ids, ...ratioIds(reaction)].map(stoichFactor);
+}
+
+/**
+ * The cards a problem puts on the table.
+ *
+ * A solution problem offers molarities and the millilitre conversion for the
+ * solutions in play, and leaves molar masses out: nothing is weighed, so they
+ * would only be noise.
+ */
+export function factorsForProblem(problem) {
+  const reaction = REACTIONS_BY_ID[problem.reactionId];
+  if (!problem.solutions) return factorsForReaction(reaction);
+
+  const ids = [];
+  for (const { formula, molarity } of problem.solutions) {
+    if (molarity != null) ids.push(`M|${formula}|${molarity}`);
+    ids.push(`vol|${formula}`);
+  }
+  return [...ids, ...ratioIds(reaction)].map(stoichFactor);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -107,11 +188,21 @@ export const STOICH_DOMAIN = {
   sig: 4,
   // A mass of reactant is not *equal* to a mass of product, so this reads as a
   // result rather than an equality.
-  correctLine: (p, truth, d) =>
-    `${formatNum(p.start.value, 4)} ${d.label(p.start.unit)} gives ${formatNum(
+  correctLine: (p, truth, d) => {
+    // Solutions are quoted to 3 significant figures (0.100 M, 25.0 mL), so
+    // their answers are too, zeros kept; a mass problem keeps the 4 its molar
+    // masses carry.
+    if (p.solutions) {
+      return `${p.start.display} ${d.label(p.start.unit)} reacts completely with ${sigfig(
+        truth,
+        3
+      )} ${d.label(p.target)}.`;
+    }
+    return `${formatNum(p.start.value, 4)} ${d.label(p.start.unit)} gives ${formatNum(
       truth,
       4
-    )} ${d.label(p.target)}.`,
+    )} ${d.label(p.target)}.`;
+  },
 };
 
 /** Mass of `to` obtainable from `value` grams of `from`, through one reaction. */
@@ -128,8 +219,41 @@ export function yieldFrom(reaction, value, fromUnit, toUnit) {
   return unitDim(toUnit) === 'g' ? molesB * molarMass(to) : molesB;
 }
 
+/** Moles of `to` delivered by `volumeML` of a `molarity` solution of `from`. */
+export function molesFromSolution(reaction, volumeML, from, to, molarity) {
+  const terms = speciesOf(reaction);
+  const a = terms.find((t) => t.formula === from);
+  const b = terms.find((t) => t.formula === to);
+  if (!a || !b) return NaN;
+  return ((volumeML / 1000) * molarity * b.coeff) / a.coeff;
+}
+
+/** The molarity a "find the molarity" problem is driving at. */
+export function molarityTruth(problem) {
+  const moles = stoichTruth(problem); // the chain's answer, in moles
+  return moles / (problem.unknown.volumeML / 1000);
+}
+
 export function stoichTruth(problem) {
   const reaction = REACTIONS_BY_ID[problem.reactionId];
+
+  // Solution problems start from a volume of a solution of known molarity.
+  if (problem.kind === 'molarity' || problem.kind === 'volume') {
+    const from = unitSpecies(problem.start.unit);
+    const to = unitSpecies(problem.target);
+    const moles = molesFromSolution(
+      reaction,
+      problem.start.value,
+      from,
+      to,
+      problem.startMolarity
+    );
+    if (problem.kind === 'molarity') return moles; // the chain stops at moles
+    // ...and a volume question turns those moles back into millilitres.
+    const target = problem.solutions.find((x) => x.formula === to);
+    return (moles / target.molarity) * 1000;
+  }
+
   if (problem.kind === 'limiting') {
     return Math.min(
       ...problem.given.map((g) => yieldFrom(reaction, g.value, g.unit, problem.target))
@@ -159,6 +283,7 @@ export function stoichFactorCard(factorId, side) {
     factorId,
     side,
     value: s.value,
+    ...(s.display ? { display: s.display } : {}),
     unit: s.unit,
   };
 }
