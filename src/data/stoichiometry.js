@@ -273,17 +273,19 @@ export function limitingIndex(problem) {
 
 export { equationLabel, molarMass, formulaLabel };
 
-/** A draggable card for one side of a stoichiometry factor. */
-export function stoichFactorCard(factorId, side) {
-  const f = stoichFactor(factorId);
+/** A draggable card for one side of a factor object -- library or student-built. */
+export function factorSideCard(f, side) {
   const s = f[side];
   return {
     kind: 'factor',
-    id: `${factorId}:${side}`,
-    factorId,
+    id: `${f.id}:${side}`,
+    factorId: f.id,
     side,
     value: s.value,
     ...(s.display ? { display: s.display } : {}),
     unit: s.unit,
   };
 }
+
+/** A draggable card for one side of a library stoichiometry factor. */
+export const stoichFactorCard = (factorId, side) => factorSideCard(stoichFactor(factorId), side);

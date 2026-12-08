@@ -225,6 +225,11 @@ export default function InstructorPanel({
                     </li>
                   ))}
                 </ul>
+                <p className="hint-text">
+                  These types are for help level 1 (factors given). Level 2, where students build
+                  the stoichiometry map and every factor themselves, uses grams-to-grams questions
+                  for now; solution and gas questions come to it next.
+                </p>
                 {kinds.length === 0 && (
                   <p className="hint-text">Nothing is ticked, so New problem falls back to grams to grams.</p>
                 )}
@@ -329,6 +334,21 @@ export default function InstructorPanel({
                   <em className="sub">Off: only the correct given amount is offered.</em>
                 </span>
               </label>
+              {stoich && (
+                <>
+                  <h4>Suggest less help after</h4>
+                  <Seg
+                    value={options.fadeAfter ?? 3}
+                    options={[[0, 'Never'], [2, '2 in a row'], [3, '3 in a row'], [5, '5 in a row']]}
+                    onChange={(v) => setOptions({ ...options, fadeAfter: v })}
+                  />
+                  <p className="hint-text">
+                    After this many questions solved with no wrong check, a student is invited to
+                    move up a help level (factors given → build the map). It is a suggestion; they
+                    can say not yet, and switch levels themselves at any time.
+                  </p>
+                </>
+              )}
             </section>
           )}
         </div>

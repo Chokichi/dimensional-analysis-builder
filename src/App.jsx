@@ -4,6 +4,8 @@ import { CardFace } from './components/Card.jsx';
 import InstructorPanel from './components/InstructorPanel.jsx';
 import ConvertMode from './modes/ConvertMode.jsx';
 import StoichMode from './modes/StoichMode.jsx';
+import StoichPlanMode from './modes/StoichPlanMode.jsx';
+import { FadePrompt, LevelBar, MAX_LEVEL } from './components/Levels.jsx';
 import { DEFAULT_ENABLED_IDS } from './data/conversionFactors.js';
 import { DEFAULT_REACTION_IDS } from './data/reactions.js';
 import { modeFromHash, modeFromUrl, syncModeToUrl } from './lib/startMode.js';
@@ -18,6 +20,7 @@ const DEFAULT_OPTIONS = {
   source: 'mixed', // 'presets' | 'generated' | 'mixed'
   genSteps: 0,
   stoichKinds: ['basic', 'limiting', 'molarity', 'volume'],
+  fadeAfter: 3, // clean solves in a row before suggesting less help; 0 = never
 };
 
 const MODES = [
@@ -46,6 +49,11 @@ export default function App() {
   const [enabledIds, setEnabledIds] = useState(stored.enabledIds ?? DEFAULT_ENABLED_IDS);
   const [reactionIds, setReactionIds] = useState(stored.reactionIds ?? DEFAULT_REACTION_IDS);
   const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, ...(stored.options ?? {}) });
+  const [stoichLevel, setStoichLevel] = useState(() =>
+    Math.min(Math.max(stored.stoichLevel ?? 1, 1), MAX_LEVEL)
+  );
+  // Questions solved in a row without a wrong check, at the current level.
+  const [streak, setStreak] = useState({ count: 0, last: null });
   const [nudge, setNudge] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
 
@@ -59,12 +67,12 @@ export default function App() {
     try {
       localStorage.setItem(
         STORE_KEY,
-        JSON.stringify({ mode, enabledIds, reactionIds, options })
+        JSON.stringify({ mode, enabledIds, reactionIds, options, stoichLevel })
       );
     } catch {
       /* private browsing, quota -- settings just will not persist */
     }
-  }, [mode, enabledIds, reactionIds, options]);
+  }, [mode, enabledIds, reactionIds, options, stoichLevel]);
 
   useEffect(() => {
     syncModeToUrl(mode);
@@ -85,6 +93,20 @@ export default function App() {
     const t = setTimeout(() => setNudge(null), 5000);
     return () => clearTimeout(t);
   }, [nudge]);
+
+  // A re-check of an already-solved question must not count twice.
+  const onSolved = useCallback((clean, problemId) => {
+    setStreak((s) =>
+      s.last === problemId ? s : { count: clean ? s.count + 1 : 0, last: problemId }
+    );
+  }, []);
+  const changeLevel = useCallback((level) => {
+    setStoichLevel(level);
+    setStreak({ count: 0, last: null });
+  }, []);
+  const fadeAfter = options.fadeAfter ?? 3;
+  const suggestFade =
+    mode === 'stoich' && fadeAfter > 0 && streak.count >= fadeAfter && stoichLevel < MAX_LEVEL;
 
   const onDrop = useCallback((slotId, card, source) => {
     active.current.chain?.handleDrop?.(slotId, card, source);
@@ -136,7 +158,18 @@ export default function App() {
           ))}
         </nav>
 
+        {mode === 'stoich' && <LevelBar level={stoichLevel} onChange={changeLevel} />}
+
         {nudge && <div className="msg msg-nudge">{nudge}</div>}
+
+        {suggestFade && (
+          <FadePrompt
+            level={stoichLevel}
+            streak={streak.count}
+            onAccept={() => changeLevel(stoichLevel + 1)}
+            onDecline={() => setStreak((s) => ({ ...s, count: 0 }))}
+          />
+        )}
 
         {mode === 'convert' ? (
           <ConvertMode
@@ -146,6 +179,15 @@ export default function App() {
             registerChain={registerChain}
             onNudge={setNudge}
           />
+        ) : stoichLevel === 2 ? (
+          <StoichPlanMode
+            key="stoich-plan"
+            reactionIds={reactionIds}
+            options={options}
+            registerChain={registerChain}
+            onNudge={setNudge}
+            onSolved={onSolved}
+          />
         ) : (
           <StoichMode
             key="stoich"
@@ -153,6 +195,7 @@ export default function App() {
             options={options}
             registerChain={registerChain}
             onNudge={setNudge}
+            onSolved={onSolved}
           />
         )}
 

@@ -1,6 +1,7 @@
 import { REACTIONS, REACTIONS_BY_ID, speciesOf, equationLabel } from './reactions.js';
 import { formulaLabel, molarMass } from '../lib/formula.js';
 import { unit, yieldFrom, stoichLabel, molesFromSolution } from './stoichiometry.js';
+import { fill, parseStem, stemText } from '../lib/stem.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -16,28 +17,36 @@ const sensible = (x) => isFinite(x) && Math.abs(x) >= SENSIBLE.min && Math.abs(x
 
 /* ------------------------------ basic ------------------------------------ */
 
+/*
+ * Stems mark their parts -- [[given|...]], [[find|...]], [[excess|...]] -- so
+ * the planner can ask a student to point at them (see lib/stem.js). Level 1
+ * reads the same stems as plain text. {X} is another reactant, named with no
+ * amount: it tempts a student to call it A, and it is never the right start.
+ */
 const ASKS = {
   // a reactant is consumed, a product is made
   'reactant->product': [
-    'How many grams of {B} are produced when {qA} of {A} reacts completely?',
-    'Starting from {qA} of {A}, what mass of {B} can be made?',
-    '{qA} of {A} is used up. Calculate the mass of {B} formed.',
+    '[[find|How many grams of {B}]] are produced when [[given|{qA} of {A}]] reacts completely?',
+    'Starting from [[given|{qA} of {A}]], [[find|what mass of {B}]] can be made?',
+    '[[given|{qA} of {A}]] is used up. [[find|Calculate the mass of {B}]] formed.',
+    '[[given|{qA} of {A}]] reacts with [[excess|an excess of {X}]]. [[find|What mass of {B}]] is produced?',
+    'When [[given|{qA} of {A}]] reacts with [[excess|plenty of {X}]], [[find|how many grams of {B}]] form?',
   ],
   // how much of the other reactant is required
   'reactant->reactant': [
-    'How many grams of {B} are needed to react completely with {qA} of {A}?',
-    'What mass of {B} exactly consumes {qA} of {A}?',
-    '{qA} of {A} is available. How many grams of {B} does it take to use it all?',
+    '[[find|How many grams of {B}]] are needed to react completely with [[given|{qA} of {A}]]?',
+    '[[find|What mass of {B}]] exactly consumes [[given|{qA} of {A}]]?',
+    '[[given|{qA} of {A}]] is available. [[find|How many grams of {B}]] does it take to use it all?',
   ],
   // work backwards from the product
   'product->reactant': [
-    'How many grams of {B} are needed to produce {qA} of {A}?',
-    'To make {qA} of {A}, what mass of {B} must react?',
+    '[[find|How many grams of {B}]] are needed to produce [[given|{qA} of {A}]]?',
+    'To make [[given|{qA} of {A}]], [[find|what mass of {B}]] must react?',
   ],
   // the other product made alongside
   'product->product': [
-    'How many grams of {B} form alongside {qA} of {A}?',
-    'When {qA} of {A} is produced, what mass of {B} is produced with it?',
+    '[[find|How many grams of {B}]] form alongside [[given|{qA} of {A}]]?',
+    'When [[given|{qA} of {A}]] is produced, [[find|what mass of {B}]] is produced with it?',
   ],
 };
 
@@ -68,7 +77,17 @@ export function generateBasicProblem(reactionIds, { avoid = null } = {}) {
     if (avoid && avoid.reactionId === reaction.id && avoid.target === toUnit) continue;
 
     const key = `${roleOf(reaction, a.formula)}->${roleOf(reaction, b.formula)}`;
-    const ask = pick(ASKS[key]);
+    // {X}: a reactant that is neither A nor B, mentioned only as "in excess"
+    const spare = reaction.reactants.filter((t) => t.formula !== a.formula && t.formula !== b.formula);
+    const templates = ASKS[key].filter((t) => spare.length || !t.includes('{X}'));
+    const parts = parseStem(
+      fill(pick(templates), {
+        qA: `${value} g`,
+        A: formulaLabel(a.formula),
+        B: formulaLabel(b.formula),
+        X: spare.length ? formulaLabel(pick(spare).formula) : '',
+      })
+    );
 
     return {
       id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -77,10 +96,8 @@ export function generateBasicProblem(reactionIds, { avoid = null } = {}) {
       reactionId: reaction.id,
       start: { value, unit: fromUnit },
       target: toUnit,
-      context: ask
-        .replace('{qA}', `${value} g`)
-        .replace('{A}', formulaLabel(a.formula))
-        .replace('{B}', formulaLabel(b.formula)),
+      parts,
+      context: stemText(parts),
     };
   }
   return null;
@@ -207,8 +224,6 @@ const VOLUME_ASKS = {
   ],
 };
 
-const fill = (template, values) =>
-  Object.entries(values).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, v), template);
 
 /**
  * Find a molarity, in two calculations.

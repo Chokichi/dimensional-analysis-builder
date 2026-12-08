@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConversionTable from '../components/ConversionTable.jsx';
 import StoichFactorCard from '../components/StoichFactorCard.jsx';
 import { DraggableCard } from '../components/Card.jsx';
@@ -54,7 +54,7 @@ const FACTOR_GROUPS = [
 ];
 
 /** Stoichiometry practice: one chain for a basic question, two for limiting. */
-export default function StoichMode({ reactionIds, options, registerChain, onNudge }) {
+export default function StoichMode({ reactionIds, options, registerChain, onNudge, onSolved }) {
   const [problem, setProblem] = useState(
     () =>
       generateStoichProblem(reactionIds, { kind: options.stoichKinds ?? ['basic'] }) ??
@@ -65,6 +65,12 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
   const [limitingPick, setLimitingPick] = useState(null);
   const [molarityAnswer, setMolarityAnswer] = useState('');
   const [result, setResult] = useState(null);
+  // Any wrong check on this problem; a question only counts towards moving up
+  // a level if it was solved without one.
+  const missed = useRef(false);
+  useEffect(() => {
+    missed.current = false;
+  }, [problem]);
 
   const isLimiting = problem?.kind === 'limiting';
   const isMolarity = problem?.kind === 'molarity';
@@ -157,7 +163,18 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
 
   const submit = (e) => {
     e.preventDefault();
-    setResult(isLimiting ? gradeLimiting() : isMolarity ? gradeMolarity() : gradeBasic());
+    const r = isLimiting ? gradeLimiting() : isMolarity ? gradeMolarity() : gradeBasic();
+    setResult(r);
+    if (r.status !== 'correct') {
+      missed.current = true;
+      return;
+    }
+    // "Correct" can also mean step 1 of a molarity question, or the right
+    // number from an unfinished table; only a finished question counts.
+    const finished = isMolarity
+      ? r.title === 'Correct!'
+      : isLimiting || chainA.analysis.complete;
+    if (finished) onSolved?.(!missed.current, problem.id);
   };
 
   function gradeBasic() {

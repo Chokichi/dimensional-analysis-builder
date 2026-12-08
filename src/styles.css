@@ -724,3 +724,143 @@ body {
 .mf-frac { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
 .mf-num, .mf-den { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); }
 .mf-bar { align-self: stretch; height: 2px; background: var(--ink); opacity: 0.7; border-radius: 2px; }
+
+/* ------------------------------ help levels -------------------------------- */
+
+.level-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.level-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.level-bar .seg { margin-bottom: 0; background: var(--panel); }
+
+.msg-fade { background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 35%, transparent); }
+.msg-fade .msg-title { color: var(--good); }
+.fade-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+/* ------------------------ level 2: the question stem ----------------------- */
+
+/* Every phrase is a button while the student is pointing at the question, so
+   a wrong click lands on something and can be explained. */
+.stem-part {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  border-radius: 4px;
+}
+button.stem-part {
+  cursor: pointer;
+  padding: 1px 2px;
+  border-bottom: 1.5px dashed var(--line-strong);
+  border-radius: 4px 4px 0 0;
+}
+button.stem-part:hover { background: var(--accent-soft); border-bottom-color: var(--accent); }
+button.stem-part:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stem-part.is-given { background: var(--value-soft); box-shadow: inset 0 -2px 0 var(--value); padding: 1px 3px; }
+.stem-part.is-find { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); padding: 1px 3px; }
+.stem-part.is-wrong { background: var(--bad-soft); box-shadow: inset 0 -2px 0 var(--bad); }
+
+/* --------------------------- level 2: the map ------------------------------ */
+
+.stoich-map {
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+.stoich-map svg { display: block; width: 100%; height: auto; }
+@media (min-width: 641px) { .stoich-map svg { max-height: 420px; } }
+
+.map-node rect { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.5; }
+.map-node text { fill: var(--ink); font-family: var(--font); font-size: 17px; font-weight: 500; }
+.map-node.pickable { cursor: pointer; }
+.map-node.pickable rect { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 7 5; }
+.map-node.pickable:hover rect,
+.map-node.pickable:focus-visible rect { stroke-dasharray: none; stroke-width: 3; }
+.map-node:focus { outline: none; }
+.map-node.chosen rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.5; }
+.map-node.chosen text { font-weight: 600; }
+.map-node.muted { opacity: 0.4; }
+.map-node.wrong rect { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 2.5; }
+
+.map-edge line { stroke: var(--line-strong); stroke-width: 2; }
+.map-edge text {
+  fill: var(--ink-soft);
+  font-family: var(--font);
+  font-size: 15px;
+  /* a halo in the panel colour, so a label stays legible where a line passes */
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+.map-edge.chosen line { stroke: var(--accent); stroke-dasharray: 7 5; }
+.map-edge.chosen text { fill: var(--ink); font-weight: 600; }
+.map-edge.built line { stroke: var(--good); stroke-width: 3; }
+.map-edge.built text { fill: var(--good); font-weight: 600; }
+.map-edge.muted { opacity: 0.3; }
+.map-arrowhead { fill: var(--ink-faint); }
+
+/* -------------------------- level 2: the steps ----------------------------- */
+
+.plan-group {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 18px 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-group.active { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.plan-group .bank-title, .plan-group .bank-sub { margin: 0; }
+.plan-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-done { display: flex; gap: 8px; align-items: baseline; font-size: 0.9rem; color: var(--ink-soft); }
+.plan-done strong { color: var(--ink); font-weight: 600; }
+.plan-done .tick { color: var(--good); font-weight: 700; }
+.plan-current {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.step-ask { margin: 0; font-weight: 600; }
+.step-cue { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
+.plan-current .seg { margin-bottom: 0; align-self: flex-start; }
+.species-pick .seg-btn { font-size: 0.9rem; padding: 6px 14px; }
+
+.factor-build { display: flex; flex-direction: column; gap: 10px; }
+.fb-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fb-side { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.fb-eq { color: var(--ink-soft); font-weight: 600; }
+.fb-side input {
+  font: inherit;
+  width: 6.5em;
+  padding: 6px 9px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.fb-side input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.atomic-masses { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.82rem; }
+.am-label { color: var(--ink-soft); }
+.am-chip {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}

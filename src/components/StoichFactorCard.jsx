@@ -1,5 +1,5 @@
 import { DraggableCard } from './Card.jsx';
-import { stoichFactorCard } from '../data/stoichiometry.js';
+import { factorSideCard } from '../data/stoichiometry.js';
 
 /**
  * A stoichiometry factor as it is written on the board:
@@ -19,9 +19,9 @@ const TONE = {
 export default function StoichFactorCard({ factor }) {
   return (
     <div className={`factor ${TONE[factor.kind] ?? 'system-bridge'}`}>
-      <DraggableCard card={stoichFactorCard(factor.id, 'left')} tone="factor" />
+      <DraggableCard card={factorSideCard(factor, 'left')} tone="factor" />
       <span className="factor-eq" aria-label="equals">=</span>
-      <DraggableCard card={stoichFactorCard(factor.id, 'right')} tone="factor" />
+      <DraggableCard card={factorSideCard(factor, 'right')} tone="factor" />
     </div>
   );
 }

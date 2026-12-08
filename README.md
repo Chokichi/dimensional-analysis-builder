@@ -192,6 +192,43 @@ stay in burette-readable bands (5–100 mL, 0.02–2.5 M). The distractors are t
 real traps: the right number on the wrong solution, the number read as liters
 instead of milliliters, and — in a molarity question — the other volume.
 
+### Help levels
+
+Stoichiometry has two levels of help, chosen from the **Help** switch under the
+mode tabs:
+
+1. **Factors given.** Every molar mass, mole ratio and molarity is on a card;
+   the student sets up the table. Everything above describes this level.
+2. **Build the map.** The student plans the problem on the stoichiometry map
+   first, and builds each conversion factor before calculating:
+   - **Step 1, what can you find moles of?** Click the phrase in the question
+     that gives an amount, click where it sits on the map (g of A, L of A(aq)
+     or L of A(g)), name A, and type its molar mass from the atomic masses
+     shown.
+   - **Step 2, what are you asked to find?** Click the phrase that asks, name
+     B, say whether it is a stoichiometry problem (is B a different
+     substance?), click where the answer sits on the map, and build the mole
+     ratio and B's molar mass.
+   - **Step 3, calculate.** The table is set up from the student's own
+     factors only, so a factor they built wrong would show up in the answer.
+
+   Each step is checked as it is answered and names the likely slip: an amount
+   picked from the "find" phrase, a substance that is only "in excess", a route
+   for gases or solutions when the question gives grams, subscripts counted
+   once or ignored after a bracket, a swapped mole ratio, or subscripts read
+   as coefficients. The map fills in as the student goes: A and B are replaced
+   by the formulas, the route lights up, and each edge gets a tick when its
+   factor is built.
+
+   Level 2 uses grams-to-grams questions for now. Solutions, gases (with the
+   22.4 L/mol note at STP), and the non-stoichiometry types (dilution, mass
+   percent, grams to moles) are next.
+
+**Suggesting less help.** When a student solves several questions in a row
+with no wrong check (3 by default, set under Instructor setup → Options), a
+banner offers the next level. It is only a suggestion: *Not yet* restarts the
+count, and the Help switch is always there.
+
 ### The reaction library
 
 27 balanced equations across synthesis, combustion, decomposition, single and
@@ -221,7 +258,10 @@ periodic table on the wall.
 | `src/data/reactions.js` | The balanced-equation library and its balance check. |
 | `src/data/stoichiometry.js` | Species-tagged units, molar-mass and mole-ratio factors, and the stoichiometry domain. |
 | `src/data/stoichProblems.js` | Question generators: grams to grams, limiting reactant, find a molarity, find a volume. |
-| `src/modes/` | The two mode components; `App.jsx` is just the shell. |
+| `src/modes/` | The mode components: unit conversion, stoichiometry level 1, and `StoichPlanMode.jsx` for level 2; `App.jsx` is the shell, and holds the help level and streak. |
+| `src/data/plan.js` | Level 2's checks: each step of the plan, with the slip a wrong answer most likely came from. |
+| `src/lib/stem.js` | Question stems that mark their parts (`[[given\|…]]`, `[[find\|…]]`), so a student can be asked to point at them. |
+| `src/components/StoichMap.jsx` | The stoichiometry map, drawn wide or stacked for phones. |
 | `src/lib/dnd.jsx` | Pointer-event drag and drop with a tap-to-place and keyboard fallback. |
 | `src/components/` | Table, card bank, feedback panel, instructor drawer. |
 
