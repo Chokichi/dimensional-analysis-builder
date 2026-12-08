@@ -220,9 +220,21 @@ mode tabs:
    by the formulas, the route lights up, and each edge gets a tick when its
    factor is built.
 
-   Level 2 uses grams-to-grams questions for now. Solutions, gases (with the
-   22.4 L/mol note at STP), and the non-stoichiometry types (dilution, mass
-   percent, grams to moles) are next.
+   Solution questions plan the same way along the L(aq) route. The amount
+   can be told in two places (*"titrated with 0.400 M NaOH … endpoint after
+   75.0 mL"*), and both pieces have to be clicked; one alone is answered with
+   what is still missing. The factors to build are milliliters to liters
+   (the map's box is in liters) and the molarity rewritten as `0.400 mol = 1 L`.
+   Slips named: mL and L swapped, molarity upside down or per milliliter, the
+   other solution's molarity, and clicking the volume of the solution whose
+   molarity is unknown. *Find a molarity* ends at L of B(aq) on the map but
+   calculates in two parts, as at level 1: (a) the table to moles of B,
+   (b) dividing by the liters of B solution.
+
+   Level 2 draws from the ticked question types it supports — grams to grams,
+   find a molarity, find a volume. Limiting reactant, gases (with the 22.4
+   L/mol note at STP), and the non-stoichiometry types (dilution, mass percent,
+   grams to moles) are next.
 
 **Suggesting less help.** When a student solves several questions in a row
 with no wrong check (3 by default, set under Instructor setup → Options), a

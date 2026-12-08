@@ -3,15 +3,13 @@ import ConversionTable from '../components/ConversionTable.jsx';
 import StoichFactorCard from '../components/StoichFactorCard.jsx';
 import { DraggableCard } from '../components/Card.jsx';
 import FeedbackPanel from '../components/FeedbackPanel.jsx';
+import MolarityStep, { gradeMolarityQuestion } from '../components/MolarityStep.jsx';
 import { REACTIONS_BY_ID } from '../data/reactions.js';
 import {
   STOICH_DOMAIN,
   equationLabel,
   factorsForProblem,
   limitingIndex,
-  molarityTruth,
-  sigfig,
-  sigfigsIn,
   speciesLabel,
   stoichLabel,
   stoichTruth,
@@ -24,26 +22,6 @@ import { useChain } from '../lib/useChain.js';
 const REL_TOL = 0.015; // a little roomier than unit conversion: molar masses are rounded
 const fmt = (x) => formatNum(x, 4); // molar masses are 4 sig figs; answers follow
 const close = (a, b) => isFinite(a) && isFinite(b) && b !== 0 && Math.abs(a - b) / Math.abs(b) <= REL_TOL;
-
-/**
- * Name the slip behind a wrong molarity.
- *
- * "Carried" comes first: if step 1 was wrong but step 2 divides the student's
- * own moles by the right volume, the division is sound and saying anything else
- * would send them to fix the wrong step. The traps are then tried against both
- * the true moles and the student's own, so a wrong step 1 followed by a mL slip
- * is still recognised as a mL slip.
- */
-function diagnoseStep2(typedM, { moles, typedMoles, litres, volumeML, otherLitres }) {
-  const ownMoles = isFinite(typedMoles) && !close(typedMoles, moles);
-  if (ownMoles && close(typedM, typedMoles / litres)) return 'carried';
-  for (const m of ownMoles ? [moles, typedMoles] : [moles]) {
-    if (close(typedM, m / volumeML)) return 'mL';
-    if (close(typedM, m / otherLitres)) return 'other';
-    if (close(typedM, litres / m)) return 'inverted';
-  }
-  return null;
-}
 
 /** How the factor bank is grouped, in the order a chain usually uses them. */
 const FACTOR_GROUPS = [
@@ -186,82 +164,9 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
     });
   }
 
-  /**
-   * A molarity question is graded in its two steps. Step 2 is checked against
-   * the true molarity, but the hints test the answer against the common wrong
-   * routes -- dividing by mL, using the other solution's volume, inverting the
-   * ratio, or carrying a wrong step-1 answer through correctly -- so the
-   * feedback names the actual slip instead of just "wrong".
-   */
   function gradeMolarity() {
     const step1 = checkAnswer({ raw: answers[0], problem, table: chainA.table, domain: STOICH_DOMAIN });
-    const moles = stoichTruth(problem);
-    const M = molarityTruth(problem);
-    const litres = problem.unknown.volumeML / 1000;
-    // the volume in litres keeps the figures the volume was measured to
-    const litresText = sigfig(litres, sigfigsIn(problem.unknown.display));
-    const otherLitres = problem.start.value / 1000;
-    const B = speciesLabel(problem.target);
-    const A = speciesLabel(problem.start.unit);
-    const typedMoles = parseStudentNumber(answers[0]);
-    const typedM = parseStudentNumber(molarityAnswer);
-    const hints = [];
-
-    // The moles are their own calculation, so they can be checked on their own:
-    // with step 2 still blank, grade step 1 alone rather than nag about step 2.
-    if (!molarityAnswer.trim()) {
-      if (step1.status === 'correct') {
-        return {
-          status: 'correct',
-          title: 'Step 1 is right',
-          message: `${sigfig(moles, 3)} mol ${B}. Now use it in step 2 to find the molarity.`,
-          hints: step1.hints ?? [],
-        };
-      }
-      return { ...step1, title: 'Step 1: not quite' };
-    }
-
-    if (step1.status !== 'correct') {
-      hints.push(`Step 1: ${step1.hints?.[0] ?? step1.message}`);
-    }
-
-    const step2Ok = close(typedM, M);
-    if (!isFinite(typedM)) {
-      hints.push(`Step 2: divide the moles of ${B} by the volume of the ${B} solution in liters.`);
-    } else if (!step2Ok) {
-      const diagnosis = diagnoseStep2(typedM, {
-        moles,
-        typedMoles,
-        litres,
-        volumeML: problem.unknown.volumeML,
-        otherLitres,
-      });
-      const STEP2 = {
-        carried:
-          'Step 2 follows correctly from your step 1 — the division is right. Fix the moles and this will come right too.',
-        mL: `Step 2 is 1000 times too small: you divided by milliliters. Molarity is moles per liter, so ${problem.unknown.display} mL has to become ${litresText} L first.`,
-        other: `Step 2 used the volume of the ${A}. The molarity of ${B} is moles of ${B} per liter of the ${B} solution — ${problem.unknown.display} mL.`,
-        inverted: 'Step 2 is upside down: molarity is moles ÷ liters, not liters ÷ moles.',
-      };
-      hints.push(STEP2[diagnosis] ?? `Step 2: molarity = moles of ${B} ÷ liters of ${B} solution.`);
-    }
-
-    if (step1.status === 'correct' && step2Ok) {
-      return {
-        status: 'correct',
-        title: 'Correct!',
-        message: `${sigfig(moles, 3)} mol ${B} in ${litresText} L of solution is ${sigfig(M, 3)} M ${B}.`,
-        hints: step1.hints ?? [], // a round-trip note can still apply
-      };
-    }
-    return {
-      status: 'incorrect',
-      title: step2Ok ? 'Right molarity, but check step 1' : 'Not quite',
-      message: step2Ok
-        ? 'The final molarity is right — tidy up the moles calculation and you have a complete answer.'
-        : 'Here is where it comes apart:',
-      hints: [...new Set(hints)].slice(0, 3),
-    };
+    return gradeMolarityQuestion({ problem, step1, rawMoles: answers[0], rawM: molarityAnswer });
   }
 
   function gradeLimiting() {
@@ -458,39 +363,11 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
           </section>
         )}
         {isMolarity && (
-          <section className="limiting-step molarity-step">
-            <h2 className="bank-title">Step 2: the molarity of the {speciesLabel(problem.target)}</h2>
-            <p className="bank-sub">
-              Molarity is moles of solute per liter of solution. You have the moles from step 1;
-              the {speciesLabel(problem.target)} solution measured{' '}
-              <strong>{problem.unknown.display} mL</strong>.
-            </p>
-            <div className="molarity-frame" aria-hidden="true">
-              <span className="mf-lhs">molarity</span>
-              <span className="mf-eq">=</span>
-              <span className="mf-frac">
-                <span className="mf-num">mol {speciesLabel(problem.target)}</span>
-                <span className="mf-bar" />
-                <span className="mf-den">L of {speciesLabel(problem.target)} solution</span>
-              </span>
-            </div>
-            <div className="limiting-row">
-              <span className="limiting-label">Molarity of the {speciesLabel(problem.target)}</span>
-              <div className="answer-input">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="answer"
-                  aria-label={`Molarity of the ${speciesLabel(problem.target)}`}
-                  value={molarityAnswer}
-                  onChange={(e) => { setMolarityAnswer(e.target.value); setResult(null); }}
-                />
-                <span className="answer-unit">M {speciesLabel(problem.target)}</span>
-              </div>
-              <button type="submit" className="btn primary">Check answer</button>
-            </div>
-          </section>
+          <MolarityStep
+            problem={problem}
+            value={molarityAnswer}
+            onChange={(v) => { setMolarityAnswer(v); setResult(null); }}
+          />
         )}
       </form>
 

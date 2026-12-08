@@ -3,6 +3,12 @@ import { formulaLabel, molarMass } from '../lib/formula.js';
 import { unit, yieldFrom, stoichLabel, molesFromSolution } from './stoichiometry.js';
 import { fill, parseStem, stemText } from '../lib/stem.js';
 
+/** A marked-up stem as the two fields a problem carries. */
+const stem = (text) => {
+  const parts = parseStem(text);
+  return { parts, context: stemText(parts) };
+};
+
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 /** Masses that look like a weighed-out sample rather than a random float. */
@@ -202,28 +208,33 @@ function solutionPair(reaction) {
   return { a, b };
 }
 
+/*
+ * Solution stems are marked up like the mass ones. A given amount told in two
+ * places is marked [[given:M|...]] and [[given:vol|...]]: both are needed for
+ * moles. [[unknownvol|...]] is the other solution's volume in a molarity
+ * question -- an amount, but with no molarity it cannot give moles.
+ */
 const MOLARITY_ASKS = {
   neutralisation: [
-    'A {vB} mL sample of {B} is titrated with {MA} M {A}. The endpoint is reached after {vA} mL. What is the molarity of the {B}?',
-    'It takes {vA} mL of {MA} M {A} to neutralize {vB} mL of {B} solution. What is the molarity of the {B}?',
+    'A [[unknownvol|{vB} mL sample of {B}]] is titrated with [[given:M|{MA} M {A}]]. The endpoint is reached after [[given:vol|{vA} mL]]. [[find|What is the molarity of the {B}]]?',
+    'It takes [[given|{vA} mL of {MA} M {A}]] to neutralize [[unknownvol|{vB} mL of {B} solution]]. [[find|What is the molarity of the {B}]]?',
   ],
   'double replacement': [
-    '{vA} mL of {MA} M {A} reacts completely with {vB} mL of {B} solution. What is the molarity of the {B}?',
-    'It takes {vA} mL of {MA} M {A} to react completely with a {vB} mL sample of {B} solution. Find the molarity of the {B}.',
+    '[[given|{vA} mL of {MA} M {A}]] reacts completely with [[unknownvol|{vB} mL of {B} solution]]. [[find|What is the molarity of the {B}]]?',
+    'It takes [[given|{vA} mL of {MA} M {A}]] to react completely with a [[unknownvol|{vB} mL sample of {B} solution]]. [[find|Find the molarity of the {B}]].',
   ],
 };
 
 const VOLUME_ASKS = {
   neutralisation: [
-    'How many milliliters of {MB} M {B} are needed to neutralize {vA} mL of {MA} M {A}?',
-    'What volume of {MB} M {B}, in mL, exactly neutralizes {vA} mL of {MA} M {A}?',
+    '[[find|How many milliliters of {MB} M {B}]] are needed to neutralize [[given|{vA} mL of {MA} M {A}]]?',
+    '[[find|What volume of {MB} M {B}, in mL]], exactly neutralizes [[given|{vA} mL of {MA} M {A}]]?',
   ],
   'double replacement': [
-    'What volume of {MB} M {B}, in mL, is needed to react completely with {vA} mL of {MA} M {A}?',
-    'How many milliliters of {MB} M {B} will exactly react with {vA} mL of {MA} M {A}?',
+    '[[find|What volume of {MB} M {B}, in mL]], is needed to react completely with [[given|{vA} mL of {MA} M {A}]]?',
+    '[[find|How many milliliters of {MB} M {B}]] will exactly react with [[given|{vA} mL of {MA} M {A}]]?',
   ],
 };
-
 
 /**
  * Find a molarity, in two calculations.
@@ -267,7 +278,7 @@ export function generateMolarityProblem(reactionIds, { avoid = null } = {}) {
         { formula: a.formula, molarity: MA },
         { formula: b.formula, molarity: null }, // what the student is finding
       ],
-      context: fill(pick(MOLARITY_ASKS[reaction.category]), values),
+      ...stem(fill(pick(MOLARITY_ASKS[reaction.category]), values)),
     };
   }
   return null;
@@ -310,7 +321,7 @@ export function generateVolumeProblem(reactionIds, { avoid = null } = {}) {
         { formula: a.formula, molarity: MA },
         { formula: b.formula, molarity: MB },
       ],
-      context: fill(pick(VOLUME_ASKS[reaction.category]), values),
+      ...stem(fill(pick(VOLUME_ASKS[reaction.category]), values)),
     };
   }
   return null;

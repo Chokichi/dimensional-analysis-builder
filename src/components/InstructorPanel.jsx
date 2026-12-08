@@ -226,9 +226,10 @@ export default function InstructorPanel({
                   ))}
                 </ul>
                 <p className="hint-text">
-                  These types are for help level 1 (factors given). Level 2, where students build
-                  the stoichiometry map and every factor themselves, uses grams-to-grams questions
-                  for now; solution and gas questions come to it next.
+                  Level 2, where students build the stoichiometry map and every factor
+                  themselves, draws from the ticked types it supports so far: grams to grams, find
+                  a molarity, and find a volume. Limiting reactant stays at level 1 for now; if
+                  nothing it supports is ticked, level 2 uses grams to grams.
                 </p>
                 {kinds.length === 0 && (
                   <p className="hint-text">Nothing is ticked, so New problem falls back to grams to grams.</p>

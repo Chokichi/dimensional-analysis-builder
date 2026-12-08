@@ -161,11 +161,15 @@ const FOCUS = {
   start: { boxes: ['start:*'] },
   A: { boxes: ['start', 'molA'] },
   mmA: { edges: ['start'] },
+  volA: { boxes: ['start'] }, // mL into the liters the box is drawn in
+  MA: { edges: ['start'] },
   B: { boxes: ['molB'] },
   isStoich: { edges: ['ratio'], boxes: ['molB'] },
   end: { boxes: ['end:*'] },
   ratio: { edges: ['ratio'] },
   mmB: { edges: ['end'] },
+  MB: { edges: ['end'] },
+  volB: { boxes: ['end'] }, // out of the box's liters into the mL asked for
 };
 
 export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built = {}, ratioOn, focus }) {

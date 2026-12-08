@@ -37,16 +37,24 @@ export function routeOf(u) {
   return null;
 }
 
+/**
+ * The box the answer ends in. A molarity question's chain stops at moles,
+ * but on the map it ends at the solution: molarity is moles per liter of it.
+ */
+export function endRoute(problem) {
+  return problem.kind === 'molarity' ? 'aq' : routeOf(problem.target);
+}
+
 const WHAT_ROUTE_NEEDS = {
   gas: 'a volume of gas, along with its pressure and temperature',
   g: 'a mass in grams',
   aq: 'a volume of a solution whose molarity you know',
 };
-const WHAT_IT_GIVES = { g: 'a mass in grams', aq: 'a volume of solution' };
+const WHAT_IT_GIVES = { g: 'a mass in grams', aq: 'a volume of solution and its molarity' };
+const WHAT_IT_ASKS = { g: 'a mass in grams', aq: 'a volume of solution' };
 
 export function checkRoute(problem, side, routeId) {
-  const u = side === 'start' ? problem.start.unit : problem.target;
-  const right = routeOf(u);
+  const right = side === 'start' ? routeOf(problem.start.unit) : endRoute(problem);
   if (routeId === right) return { ok: true };
   if (side === 'start') {
     return {
@@ -54,9 +62,13 @@ export function checkRoute(problem, side, routeId) {
       message: `That route starts from ${WHAT_ROUTE_NEEDS[routeId]}. The amount you picked is ${WHAT_IT_GIVES[right]}.`,
     };
   }
+  const asks =
+    problem.kind === 'molarity'
+      ? 'a molarity, which is moles per liter of solution'
+      : WHAT_IT_ASKS[right];
   return {
     ok: false,
-    message: `That route ends in ${WHAT_ROUTE_NEEDS[routeId]}, but the question asks for ${WHAT_IT_GIVES[right]}.`,
+    message: `That route ends in ${WHAT_ROUTE_NEEDS[routeId]}, but the question asks for ${asks}.`,
   };
 }
 
@@ -64,10 +76,31 @@ export function checkRoute(problem, side, routeId) {
 /*  pointing at the question                                                   */
 /* -------------------------------------------------------------------------- */
 
-export function checkGivenPart(part) {
+/**
+ * One click in the "what gives you moles?" step. An amount told in two places
+ * (a molarity in one sentence, the volume in the next) needs both clicked:
+ * `picked` is the given parts already found, and the answer is `partial`
+ * until none is missing.
+ */
+export function checkGivenPart(part, problem, picked = []) {
   switch (part.role) {
-    case 'given':
-      return { ok: true };
+    case 'given': {
+      const all = problem.parts.filter((p) => p.role === 'given');
+      const have = new Set([...picked, part.id]);
+      const missing = all.filter((p) => !have.has(p.id));
+      if (!missing.length) return { ok: true };
+      const PARTIAL = {
+        vol: 'That is the volume. A volume of solution only becomes moles with its molarity — click the molarity too.',
+        M: 'That is the molarity: moles in every liter. To get moles you also need how many liters — click the volume too.',
+      };
+      return { ok: false, partial: true, message: PARTIAL[part.piece] ?? 'That is part of it — click the rest.' };
+    }
+    case 'unknownvol':
+      return {
+        ok: false,
+        message:
+          'That is a volume of solution, but its molarity is not given, so it cannot tell you moles. Look for a volume that comes with its molarity.',
+      };
     case 'find':
       return {
         ok: false,
@@ -103,6 +136,12 @@ export function checkFindPart(part) {
         ok: false,
         message:
           'There is more of that substance than the reaction needs, so the question is not about it. Look for the part that asks for an amount.',
+      };
+    case 'unknownvol':
+      return {
+        ok: false,
+        message:
+          'That volume is information you are given — you will need it at the very end. Look for the part that asks a question.',
       };
     default:
       return {
@@ -281,6 +320,69 @@ export function checkRatio(problem, rawA, rawB) {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  building the solution factors                                              */
+/* -------------------------------------------------------------------------- */
+
+const numbers = (...raws) => raws.map(parseStudentNumber);
+const positive = (...xs) => xs.every((x) => isFinite(x) && x > 0);
+
+/** "__ mL = __ L": any pair in the ratio 1000 to 1. */
+export function checkVolumeFactor(rawML, rawL) {
+  const [mL, L] = numbers(rawML, rawL);
+  if (!positive(mL, L)) return { ok: false, message: 'Fill in both numbers.' };
+  const r = mL / L;
+  if (near(r, 1000, 1e-6)) return { ok: true, mL, L };
+  if (near(r, 0.001, 1e-6)) {
+    return {
+      ok: false,
+      message: 'Those are the wrong way round: a liter is the bigger unit, so it takes 1000 mL to make 1 L.',
+    };
+  }
+  return { ok: false, message: '"Milli" means one thousandth: there are 1000 mL in 1 L.' };
+}
+
+/** The molarity of a solution in the problem, as written on its label. */
+export function molarityOf(problem, formula) {
+  return problem.solutions?.find((x) => x.formula === formula)?.molarity ?? null;
+}
+
+/**
+ * "__ mol X = __ L X": the molarity, rewritten as a conversion factor. Any
+ * pair in the right ratio is accepted; 0.100 mol = 1 L is the usual one.
+ */
+export function checkMolarityFactor(problem, formula, rawMol, rawL) {
+  const [mol, L] = numbers(rawMol, rawL);
+  if (!positive(mol, L)) return { ok: false, message: 'Fill in both numbers.' };
+  const M = Number(molarityOf(problem, formula));
+  const f = formulaLabel(formula);
+  const r = mol / L;
+  if (near(r, M, 1e-4)) return { ok: true, mol, L };
+  if (near(r, 1 / M, 1e-4)) {
+    return {
+      ok: false,
+      message: `Upside down: ${molarityOf(problem, formula)} M means ${molarityOf(problem, formula)} mol of ${f} in every 1 L, so the moles go with the ${molarityOf(problem, formula)}.`,
+    };
+  }
+  if (near(r, M / 1000, 1e-4) || near(r, M * 1000, 1e-4)) {
+    return {
+      ok: false,
+      message: `Molarity is moles per liter, not per milliliter: ${molarityOf(problem, formula)} mol in 1 L.`,
+    };
+  }
+  const other = problem.solutions?.find((x) => x.formula !== formula && x.molarity != null);
+  if (other && near(r, Number(other.molarity), 1e-4)) {
+    return {
+      ok: false,
+      message: `${other.molarity} M is the molarity of the ${formulaLabel(other.formula)}. This factor is for the ${f} solution.`,
+    };
+  }
+  return {
+    ok: false,
+    message: `Read the molarity from the question: "M" means moles per liter, so write how many moles of ${f} are in 1 L.`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /*  the factors a student has built                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -307,6 +409,44 @@ export function builtRatio(problem, a, b) {
     left: { value: a, unit: unit('mol', A) },
     right: { value: b, unit: unit('mol', B) },
   };
+}
+
+export function builtVolume(formula, mL, L, raw) {
+  return {
+    id: `built|vol|${formula}`,
+    kind: 'volume',
+    left: { value: mL, display: raw.mL, unit: unit('mL', formula) },
+    right: { value: L, display: raw.L, unit: unit('L', formula) },
+  };
+}
+
+export function builtMolarity(formula, mol, L, raw) {
+  return {
+    id: `built|M|${formula}`,
+    kind: 'molarity',
+    left: { value: L, display: raw.L, unit: unit('L', formula) },
+    right: { value: mol, display: raw.mol, unit: unit('mol', formula) },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  the steps of a plan                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The steps a problem's plan takes, in order. The factor steps depend on the
+ * route: a mass needs its molar mass; a solution needs its molarity, and
+ * milliliters to liters because the box on the map is in liters. A molarity
+ * question builds nothing on its way out -- the molarity is what it finds.
+ */
+export function planSteps(problem) {
+  const startFactors = { g: ['mmA'], aq: ['volA', 'MA'] }[routeOf(problem.start.unit)];
+  const endFactors =
+    problem.kind === 'molarity' ? [] : { g: ['mmB'], aq: ['MB', 'volB'] }[endRoute(problem)];
+  return [
+    ...['given', 'start', 'A', ...startFactors].map((id) => ({ id, group: 1 })),
+    ...['find', 'B', 'isStoich', 'end', 'ratio', ...endFactors].map((id) => ({ id, group: 2 })),
+  ];
 }
 
 /** The table's domain, but looking up the student's factors first. */
