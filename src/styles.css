@@ -864,3 +864,11 @@ button.stem-part:focus-visible { outline: 2px solid var(--accent); outline-offse
   border-radius: 999px;
   background: var(--bg);
 }
+
+/* Level 2: whatever the current step acts on -- the question, or the map --
+   carries an accent outline, so "what do I do next" has a visible answer. */
+.prompt-card.awaiting,
+.map-wrap.awaiting .stoich-map {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

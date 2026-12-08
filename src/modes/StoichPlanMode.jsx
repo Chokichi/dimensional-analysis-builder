@@ -31,13 +31,13 @@ import { useChain } from '../lib/useChain.js';
  */
 const STEPS = [
   { id: 'given', group: 1, ask: 'Click the part of the question that gives you an amount you can turn into moles.' },
-  { id: 'start', group: 1, ask: 'Where does that amount sit on the map? Click its box on the left.' },
+  { id: 'start', group: 1, ask: 'Where does that amount sit on the map?' },
   { id: 'A', group: 1, ask: 'Which substance is A?' },
   { id: 'mmA', group: 1, ask: 'Build the conversion factor between grams and moles of A: its molar mass.' },
   { id: 'find', group: 2, ask: 'Click the part of the question that tells you what to find.' },
   { id: 'B', group: 2, ask: 'Which substance does the question ask about? That is B.' },
   { id: 'isStoich', group: 2, ask: 'Is this a stoichiometry problem?' },
-  { id: 'end', group: 2, ask: 'Where does the answer sit on the map? Click its box on the right.' },
+  { id: 'end', group: 2, ask: 'Where does the answer sit on the map?' },
   { id: 'ratio', group: 2, ask: 'Build the mole ratio from the coefficients in the balanced equation.' },
   { id: 'mmB', group: 2, ask: 'Build the conversion factor between moles and grams of B.' },
 ];
@@ -93,6 +93,8 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   const [answer, setAnswer] = useState('');
   const [result, setResult] = useState(null);
   const missed = useRef(false);
+  const promptRef = useRef(null);
+  const mapRef = useRef(null);
   const clearResult = useCallback(() => setResult(null), []);
 
   // The student's own factors are what the table is built from, so its
@@ -139,6 +141,23 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   useEffect(() => {
     registerChain({ nextProblem, resetWork, handleDrop: chain.handleDrop, clearSlot: chain.clearSlot });
   }, [registerChain, nextProblem, resetWork, chain.handleDrop, chain.clearSlot]);
+
+  // Bring whatever the next step acts on into view -- the question for a
+  // "click a phrase" step, the map for a "click a box" step -- so on a phone
+  // the student is never told to click something that is off screen.
+  const stepId = STEPS.find((s) => plan[s.id] === null)?.id ?? 'calc';
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    const target =
+      stepId === 'given' || stepId === 'find' ? promptRef.current
+        : stepId === 'start' || stepId === 'end' ? mapRef.current
+          : null;
+    target?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [stepId]);
 
   useEffect(() => {
     if (!wrong) return undefined;
@@ -208,6 +227,7 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   };
 
   const stemClickable = step?.id === 'given' || step?.id === 'find';
+  const mapAwaiting = step?.id === 'start' || step?.id === 'end';
   const partClass = (p) =>
     [
       'stem-part',
@@ -229,7 +249,8 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
         return <p className="step-cue">↑ Click a phrase in the question above.</p>;
       case 'start':
       case 'end':
-        return <p className="step-cue">Click a box on the {step.id === 'start' ? 'left' : 'right'} side of the map.</p>;
+        // Named by letter, not side: on a phone the A boxes are on top.
+        return <p className="step-cue">↓ Click one of the {step.id === 'start' ? 'A' : 'B'} boxes on the map below.</p>;
       case 'A':
       case 'B':
         return (
@@ -329,7 +350,7 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
 
   return (
     <>
-      <section className="prompt-card">
+      <section ref={promptRef} className={`prompt-card${stemClickable ? ' awaiting' : ''}`}>
         <p className="equation" aria-label="balanced equation">{equationLabel(reaction)}</p>
         <p className={`prompt stem${stemClickable ? ' clickable' : ''}`}>
           {problem.parts.map((p) =>
@@ -343,18 +364,6 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
           )}
         </p>
       </section>
-
-      <StoichMap
-        A={plan.A ? named(fA) : null}
-        B={plan.B ? named(fB) : null}
-        start={plan.start}
-        end={plan.end}
-        pick={step?.id === 'start' ? 'start' : step?.id === 'end' ? 'end' : null}
-        onPick={pickRoute}
-        wrong={wrong?.side ? wrong : null}
-        built={{ start: Boolean(plan.mmA), ratio: Boolean(plan.ratio), end: Boolean(plan.mmB) }}
-        ratioOn={plan.isStoich === true}
-      />
 
       {[1, 2].map((g) => {
         const state = groupState(g);
@@ -385,6 +394,23 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
           </section>
         );
       })}
+
+      {/* The map is not needed until there is an amount to place on it. */}
+      {plan.given !== null && (
+        <div ref={mapRef} className={`map-wrap${mapAwaiting ? ' awaiting' : ''}`}>
+          <StoichMap
+            A={plan.A ? named(fA) : null}
+            B={plan.B ? named(fB) : null}
+            start={plan.start}
+            end={plan.end}
+            pick={step?.id === 'start' ? 'start' : step?.id === 'end' ? 'end' : null}
+            onPick={pickRoute}
+            wrong={wrong?.side ? wrong : null}
+            built={{ start: Boolean(plan.mmA), ratio: Boolean(plan.ratio), end: Boolean(plan.mmB) }}
+            ratioOn={plan.isStoich === true}
+          />
+        </div>
+      )}
 
       {planned && (
         <section className="plan-group active">

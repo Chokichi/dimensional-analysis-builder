@@ -28,7 +28,8 @@ const WIDE = {
 };
 
 const NARROW = {
-  view: '0 0 360 560',
+  // a little margin either side, so the outer edge labels are not clipped
+  view: '-12 0 384 560',
   node: { w: 112, h: 58 },
   mol: { w: 150, h: 58 },
   left: { gas: [0, 0], g: [124, 0], aq: [248, 0] },
@@ -59,6 +60,34 @@ function port([x, y], { w, h }, side) {
     top: [x + w / 2, y],
     bottom: [x + w / 2, y + h],
   }[side];
+}
+
+/**
+ * A corner of a box, pulled in a little so an arrowhead lands on the rounded
+ * outline rather than in the empty square corner. The diagonal routes meet the
+ * mol box at its corners, as on the board, so the three arrows arrive at three
+ * different points and each still reads as an arrow.
+ */
+function corner([x, y], { w, h }, which, inset = 4) {
+  const cx = which.includes('l') ? x + inset : x + w - inset;
+  const cy = which.includes('t') ? y + inset : y + h - inset;
+  return [cx, cy];
+}
+
+/** Where a route meets its mol box: the middle for grams, a corner for the others. */
+const MEET = {
+  wide: {
+    start: { gas: 'tl', g: 'left', aq: 'bl' },
+    end: { gas: 'tr', g: 'right', aq: 'br' },
+  },
+  narrow: {
+    start: { gas: 'tl', g: 'top', aq: 'tr' },
+    end: { gas: 'bl', g: 'bottom', aq: 'br' },
+  },
+};
+
+function meet(at, size, where) {
+  return where.length === 2 ? corner(at, size, where) : port(at, size, where);
 }
 
 function Box({ at, size, lines, state, onPick, label }) {
@@ -147,13 +176,12 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
   // where each side's edges meet the mol boxes
   const sideEdge = (side, route) => {
     const at = (side === 'start' ? L.left : L.right)[route.id];
-    if (narrow) {
-      const nodeP = port(at, L.node, side === 'start' ? 'bottom' : 'top');
-      const molP = port(side === 'start' ? molAt.A : molAt.B, L.mol, side === 'start' ? 'top' : 'bottom');
-      return side === 'start' ? [nodeP, molP] : [molP, nodeP];
-    }
-    const nodeP = port(at, L.node, side === 'start' ? 'right' : 'left');
-    const molP = port(side === 'start' ? molAt.A : molAt.B, L.mol, side === 'start' ? 'left' : 'right');
+    const mol = side === 'start' ? molAt.A : molAt.B;
+    const molP = meet(mol, L.mol, MEET[narrow ? 'narrow' : 'wide'][side][route.id]);
+    const facing = narrow
+      ? side === 'start' ? 'bottom' : 'top'
+      : side === 'start' ? 'right' : 'left';
+    const nodeP = port(at, L.node, facing);
     return side === 'start' ? [nodeP, molP] : [molP, nodeP];
   };
 
