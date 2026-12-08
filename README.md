@@ -106,20 +106,22 @@ value and its unit.
 
 ## Starting in a particular mode
 
-Add `?m=` to the link:
-
-| Link | Opens in |
+| Link ends in | Opens in |
 | --- | --- |
-| `?m=c` | Unit conversion |
-| `?m=s` | Stoichiometry |
+| `#c` or `?m=c` | Unit conversion |
+| `#s` or `?m=s` | Stoichiometry |
+
+Use the **hash** (`#s`) for a Claude artifact link. The artifact runs the page in
+a frame that receives only a plain `#name` from its URL, never a query string,
+so `?m=` cannot reach it there. On ordinary hosting — GitHub Pages, a static
+host — either works.
 
 `convert`, `conversion`, `unit`, `units` and `stoich`, `stoichiometry`, `chem`
-work too, so a link is hard to get wrong. The parameter beats whatever mode was
-last used on that device, which is what makes it useful for handing a class a
-link. Switching mode in the app rewrites `?m=` in place — without adding history
-entries, so Back still leaves the page — so the address bar is always a link to
-exactly what is on screen. An unrecognised value is ignored rather than
-treated as an error.
+work in both places too. The link beats whatever mode was last used on that
+device, which is what makes it useful for handing a class. Switching mode
+rewrites the URL in place without adding history entries — the hash inside a
+frame, `?m=` at the top level — so the address bar always matches the screen.
+An unrecognised value is ignored rather than treated as an error.
 
 ## Stoichiometry
 

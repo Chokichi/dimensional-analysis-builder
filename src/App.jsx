@@ -6,7 +6,7 @@ import ConvertMode from './modes/ConvertMode.jsx';
 import StoichMode from './modes/StoichMode.jsx';
 import { DEFAULT_ENABLED_IDS } from './data/conversionFactors.js';
 import { DEFAULT_REACTION_IDS } from './data/reactions.js';
-import { modeFromUrl, syncModeToUrl } from './lib/startMode.js';
+import { modeFromHash, modeFromUrl, syncModeToUrl } from './lib/startMode.js';
 
 const STORE_KEY = 'dimensional-analysis-builder.v2';
 
@@ -69,6 +69,16 @@ export default function App() {
   useEffect(() => {
     syncModeToUrl(mode);
   }, [mode]);
+
+  // Editing the hash by hand (or following an in-page #s link) switches mode.
+  useEffect(() => {
+    const onHash = () => {
+      const m = modeFromHash();
+      if (m) setMode(m);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   useEffect(() => {
     if (!nudge) return undefined;
