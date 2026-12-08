@@ -130,7 +130,7 @@ function Edge({ from, to, label, state, labelAt = 0.5, anchor = 'middle', dx = 0
   const ly = from[1] + (to[1] - from[1]) * labelAt + dy;
   return (
     <g className={`map-edge ${state}`}>
-      <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} markerEnd="url(#map-arrow)" />
+      <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} markerEnd={`url(#map-arrow${state === 'now' ? '-now' : state === 'built' ? '-built' : ''})`} />
       <text x={lx} y={ly} textAnchor={anchor}>
         {label}
         {state === 'built' && <tspan className="map-tick"> ✓</tspan>}
@@ -148,18 +148,41 @@ function Edge({ from, to, label, state, labelAt = 0.5, anchor = 'middle', dx = 0
  *   wrong         { side, id } of a rejected click, shown briefly
  *   built         { start, ratio, end } -- which factors exist yet
  *   ratioOn       the mole-ratio edge is part of the route (it is stoichiometry)
+ *   focus         the planner step being answered; the part of the map that
+ *                 step fills in is drawn in the "now" highlight
  */
-export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built = {}, ratioOn }) {
+
+/**
+ * Which part of the map each step fills in. Boxes are 'start:*' / 'end:*'
+ * (every box on that side), 'start' / 'end' (the chosen one), 'molA', 'molB';
+ * edges are 'start' / 'end' (the chosen route's arrow) and 'ratio'.
+ */
+const FOCUS = {
+  start: { boxes: ['start:*'] },
+  A: { boxes: ['start', 'molA'] },
+  mmA: { edges: ['start'] },
+  B: { boxes: ['molB'] },
+  isStoich: { edges: ['ratio'], boxes: ['molB'] },
+  end: { boxes: ['end:*'] },
+  ratio: { edges: ['ratio'] },
+  mmB: { edges: ['end'] },
+};
+
+export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built = {}, ratioOn, focus }) {
   const narrow = useNarrow();
   const L = narrow ? NARROW : WIDE;
   const a = A ?? 'A';
   const b = B ?? 'B';
 
+  const f = FOCUS[focus] ?? {};
+  const nowBox = (key) => (f.boxes ?? []).includes(key);
+  const nowEdge = (key) => (f.edges ?? []).includes(key);
+
   const nodeState = (side, id) => {
     const chosen = side === 'start' ? start : end;
     if (wrong && wrong.side === side && wrong.id === id) return 'wrong';
-    if (chosen === id) return 'chosen';
-    if (pick === side) return 'pickable';
+    if (chosen === id) return nowBox(side) ? 'chosen now' : 'chosen';
+    if (pick === side) return nowBox(`${side}:*`) ? 'pickable now' : 'pickable';
     if (chosen) return 'muted';
     return '';
   };
@@ -188,6 +211,7 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
   const edgeState = (side, id) => {
     const chosen = side === 'start' ? start : end;
     if (chosen !== id) return chosen ? 'muted' : '';
+    if (nowEdge(side)) return 'now';
     return built[side] ? 'built' : 'chosen';
   };
 
@@ -217,9 +241,12 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
     <figure className="stoich-map">
       <svg viewBox={L.view} role="group" aria-label="Stoichiometry map">
         <defs>
-          <marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,0 L10,5 L0,10 z" className="map-arrowhead" />
-          </marker>
+          {/* one marker per colour: a marker cannot inherit its line's stroke */}
+          {['', '-now', '-built'].map((v) => (
+            <marker key={v} id={`map-arrow${v}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" className={`map-arrowhead${v}`} />
+            </marker>
+          ))}
         </defs>
 
         {['start', 'end'].map((side) =>
@@ -241,7 +268,7 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
           from={ratioFrom}
           to={ratioTo}
           label="Mole ratio"
-          state={ratioOn ? (built.ratio ? 'built' : 'chosen') : ''}
+          state={nowEdge('ratio') ? 'now' : ratioOn ? (built.ratio ? 'built' : 'chosen') : ''}
           {...(narrow ? { anchor: 'start', dx: 10, dy: 4 } : {})}
         />
 
@@ -256,8 +283,8 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
             onPick={pick === 'start' ? () => onPick('start', route.id) : null}
           />
         ))}
-        <Box at={L.molA} size={L.mol} lines={[`mol of ${a}`]} label={`mol of ${a}`} state={start ? 'chosen' : ''} />
-        <Box at={L.molB} size={L.mol} lines={[`mol of ${b}`]} label={`mol of ${b}`} state={ratioOn ? 'chosen' : ''} />
+        <Box at={L.molA} size={L.mol} lines={[`mol of ${a}`]} label={`mol of ${a}`} state={[start ? 'chosen' : '', nowBox('molA') ? 'now' : ''].join(' ')} />
+        <Box at={L.molB} size={L.mol} lines={[`mol of ${b}`]} label={`mol of ${b}`} state={[ratioOn ? 'chosen' : '', nowBox('molB') ? 'now' : ''].join(' ')} />
         {MAP_ROUTES.map((route) => (
           <Box
             key={`r-${route.id}`}

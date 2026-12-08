@@ -42,6 +42,16 @@ const STEPS = [
   { id: 'mmB', group: 2, ask: 'Build the conversion factor between moles and grams of B.' },
 ];
 
+/** Where on the map the current step lands, said in words beside the swatch. */
+const MAP_CUE = {
+  A: 'A goes in the highlighted boxes.',
+  mmA: 'This factor is the highlighted arrow.',
+  B: 'B goes in the highlighted box.',
+  isStoich: 'Stoichiometry means crossing the highlighted mole ratio.',
+  ratio: 'This factor is the highlighted arrow between the mol boxes.',
+  mmB: 'This factor is the highlighted arrow.',
+};
+
 const GROUPS = {
   1: { title: 'Step 1 · What can you find moles of?', sub: 'You cannot do stoichiometry without a way to get moles of something.' },
   2: { title: 'Step 2 · What are you asked to find?', sub: 'If it is a different substance, the route crosses the mole ratio.' },
@@ -250,7 +260,7 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
       case 'start':
       case 'end':
         // Named by letter, not side: on a phone the A boxes are on top.
-        return <p className="step-cue">↓ Click one of the {step.id === 'start' ? 'A' : 'B'} boxes on the map below.</p>;
+        return <p className="step-cue">↓ Click one of the highlighted {step.id === 'start' ? 'A' : 'B'} boxes on the map below.</p>;
       case 'A':
       case 'B':
         return (
@@ -382,6 +392,12 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
               {state === 'active' && (
                 <li className="plan-current">
                   <p className="step-ask">{step.ask}</p>
+                  {MAP_CUE[step.id] && (
+                    <p className="map-cue">
+                      <span className="now-swatch" aria-hidden="true" />
+                      {MAP_CUE[step.id]}
+                    </p>
+                  )}
                   {stepControls()}
                   {msg && (
                     <div className={`msg ${msg.ok ? 'msg-correct' : 'msg-incorrect'}`} role="status">
@@ -408,6 +424,7 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
             wrong={wrong?.side ? wrong : null}
             built={{ start: Boolean(plan.mmA), ratio: Boolean(plan.ratio), end: Boolean(plan.mmB) }}
             ratioOn={plan.isStoich === true}
+            focus={step?.id}
           />
         </div>
       )}

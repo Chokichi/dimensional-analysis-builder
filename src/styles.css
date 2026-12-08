@@ -35,6 +35,12 @@
   --bad: #c02b3a;
   --bad-soft: #fdecee;
 
+  /* "now": the part of the map the current step fills in. A highlighter
+     yellow, the one hue no other role uses. */
+  --now: #8a5a00;
+  --now-line: #e0a800;
+  --now-soft: #fff1b8;
+
   color-scheme: light;
 
   --radius: 12px;
@@ -72,6 +78,9 @@
     --warn-soft: #33291a;
     --bad: #ff8a95;
     --bad-soft: #3a1f24;
+  --now: #ffd25e;
+  --now-line: #ffcc33;
+  --now-soft: #3d3310;
 
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
 
@@ -104,6 +113,9 @@
   --warn-soft: #33291a;
   --bad: #ff8a95;
   --bad-soft: #3a1f24;
+  --now: #ffd25e;
+  --now-line: #ffcc33;
+  --now-soft: #3d3310;
 
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
 
@@ -808,6 +820,16 @@ button.stem-part:focus-visible { outline: 2px solid var(--accent); outline-offse
 .map-edge.built text { fill: var(--good); font-weight: 600; }
 .map-edge.muted { opacity: 0.3; }
 .map-arrowhead { fill: var(--ink-faint); }
+.map-arrowhead-now { fill: var(--now-line); }
+.map-arrowhead-built { fill: var(--good); }
+
+/* the part of the map the current step fills in */
+.map-node.now rect { fill: var(--now-soft); stroke: var(--now-line); stroke-width: 3; }
+.map-node.pickable.now rect { stroke-dasharray: 7 5; }
+.map-node.pickable.now:hover rect,
+.map-node.pickable.now:focus-visible rect { stroke-dasharray: none; stroke-width: 3.5; }
+.map-edge.now line { stroke: var(--now-line); stroke-width: 4; }
+.map-edge.now text { fill: var(--now); font-weight: 700; }
 
 /* -------------------------- level 2: the steps ----------------------------- */
 
@@ -832,9 +854,21 @@ button.stem-part:focus-visible { outline: 2px solid var(--accent); outline-offse
   flex-direction: column;
   gap: 10px;
   margin-top: 6px;
-  padding-top: 10px;
+  padding: 10px 0 2px 12px;
   border-top: 1px dashed var(--line);
+  /* the same highlighter as the map, tying the step to its place there */
+  box-shadow: inset 4px 0 0 var(--now-line);
 }
+.map-cue { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--ink-soft); }
+.now-swatch {
+  flex: none;
+  width: 22px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--now-soft);
+  border: 2px solid var(--now-line);
+}
+.plan-current .fb-side input:focus { outline-color: var(--now-line); border-color: var(--now-line); }
 .step-ask { margin: 0; font-weight: 600; }
 .step-cue { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
 .plan-current .seg { margin-bottom: 0; align-self: flex-start; }
