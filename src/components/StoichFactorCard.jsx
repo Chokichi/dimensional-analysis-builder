@@ -17,12 +17,14 @@ const TONE = {
   'mole-ratio': 'system-bridge',
 };
 
-export default function StoichFactorCard({ factor }) {
+export default function StoichFactorCard({ factor, used = new Set() }) {
+  const left = factorSideCard(factor, 'left');
+  const right = factorSideCard(factor, 'right');
   return (
     <div className={`factor ${TONE[factor.kind] ?? 'system-bridge'}`}>
-      <DraggableCard card={factorSideCard(factor, 'left')} tone="factor" />
+      <DraggableCard card={left} tone="factor" used={used.has(left.id)} />
       <span className="factor-eq" aria-label="equals">=</span>
-      <DraggableCard card={factorSideCard(factor, 'right')} tone="factor" />
+      <DraggableCard card={right} tone="factor" used={used.has(right.id)} />
     </div>
   );
 }

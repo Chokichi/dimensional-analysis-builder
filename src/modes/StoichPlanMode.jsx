@@ -901,7 +901,7 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
             </p>
             <div className="factor-list">
               {built.map((f) => (
-                <StoichFactorCard key={f.id} factor={f} />
+                <StoichFactorCard key={f.id} factor={f} used={chain.used} />
               ))}
             </div>
           </section>

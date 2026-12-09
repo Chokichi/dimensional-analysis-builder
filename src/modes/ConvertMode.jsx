@@ -137,7 +137,7 @@ export default function ConvertMode({ enabledIds, options, registerChain, onNudg
 
       <FeedbackPanel issues={visibleIssues} result={result} />
 
-      <FactorBank factors={factors} />
+      <FactorBank factors={factors} used={chain.used} />
     </>
   );
 }

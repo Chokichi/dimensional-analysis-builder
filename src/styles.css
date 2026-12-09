@@ -244,6 +244,14 @@ body {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .card.source-dim { opacity: 0.35; }
+/* A half already in the table: still shown, so the factor reads as a pair. */
+.card.used {
+  opacity: 0.4;
+  cursor: not-allowed;
+  border-style: dashed;
+  box-shadow: none;
+}
+.card.used:hover { border-color: var(--line); }
 
 .card-face { display: inline-flex; align-items: baseline; gap: 6px; }
 .card-num { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }

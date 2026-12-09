@@ -19,10 +19,25 @@ export function CardFace({ card, cancelled = false, tone = 'factor', compact = f
 }
 
 /** A draggable card. `source` is `{ slotId }` when it currently sits in a slot. */
-export function DraggableCard({ card, source, tone = 'factor', cancelled = false, title }) {
+export function DraggableCard({ card, source, tone = 'factor', cancelled = false, title, used = false }) {
   const { dragHandlers, isSelected, dragging } = useDrag();
   const selected = isSelected(card);
   const beingDragged = dragging?.card.id === card.id && !source;
+
+  // A half already placed stays in the bank, greyed out, so the factor still
+  // reads as a pair -- but it cannot be picked up again from here.
+  if (used) {
+    return (
+      <button
+        type="button"
+        className="card used"
+        disabled
+        title="Already in the table. Tap it there to take it back out."
+      >
+        <CardFace card={card} tone={tone} />
+      </button>
+    );
+  }
 
   return (
     <button

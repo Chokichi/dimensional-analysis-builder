@@ -21,7 +21,7 @@ export function ValueBank({ valueCards }) {
 }
 
 /** The conversion factors the instructor has made available for this problem. */
-export function FactorBank({ factors }) {
+export function FactorBank({ factors, used }) {
   const bySystem = ['metric', 'imperial', 'bridge']
     .map((system) => [system, factors.filter((f) => f.system === system)])
     .filter(([, list]) => list.length > 0);
@@ -37,7 +37,7 @@ export function FactorBank({ factors }) {
           <h3 className={`group-label sys-${system}`}>{SYSTEM_LABELS[system]}</h3>
           <div className="factor-list">
             {list.map((f) => (
-              <FactorCard key={f.id} factor={f} />
+              <FactorCard key={f.id} factor={f} used={used} />
             ))}
           </div>
         </div>

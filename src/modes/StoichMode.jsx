@@ -17,7 +17,7 @@ import {
 } from '../data/stoichiometry.js';
 import { generateStoichProblem, stoichValueBank, LEVEL1_KINDS } from '../data/stoichProblems.js';
 import { analyzeTable, checkAnswer, formatNum, parseStudentNumber, valueCard } from '../lib/engine.js';
-import { useChain } from '../lib/useChain.js';
+import { useChain, usedEverywhere } from '../lib/useChain.js';
 
 const REL_TOL = 0.015; // a little roomier than unit conversion: molar masses are rounded
 const fmt = (x) => formatNum(x, 4); // molar masses are 4 sig figs; answers follow
@@ -65,6 +65,9 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
   const chainA = useChain({ targetUnit: problem?.target, domain: STOICH_DOMAIN, prefix: 'A/', onNudge, onEdit: clearResult });
   const chainB = useChain({ targetUnit: problem?.target, domain: STOICH_DOMAIN, prefix: 'B/', onNudge, onEdit: clearResult });
   const chains = isLimiting ? [chainA, chainB] : [chainA];
+  // A limiting question's two tables share one bank: a half is used up once
+  // it is in both (the product's molar mass is needed in each).
+  const usedUp = usedEverywhere(chains);
 
   const resetWork = useCallback(() => {
     chainA.reset();
@@ -393,7 +396,7 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
               <h3 className={`group-label ${tone}`}>{label}</h3>
               <div className="factor-list">
                 {list.map((f) => (
-                  <StoichFactorCard key={f.id} factor={f} />
+                  <StoichFactorCard key={f.id} factor={f} used={usedUp} />
                 ))}
               </div>
             </div>

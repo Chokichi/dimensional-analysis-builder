@@ -1,9 +1,29 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { analyzeTable, UNIT_DOMAIN } from './engine.js';
 
 let uidCounter = 0;
 const newColumn = () => ({ uid: `c${++uidCounter}`, num: null, den: null });
 export const emptyTable = () => ({ start: null, columns: [newColumn()] });
+
+/**
+ * The halves of conversion factors a table holds, by card id. Each half is
+ * used once per table: the two halves of a factor belong together, so a
+ * column is built from one factor's pair rather than look-alike halves of two.
+ */
+export function usedCardIds(table) {
+  const ids = new Set();
+  for (const c of table.columns) {
+    if (c.num?.kind === 'factor') ids.add(c.num.id);
+    if (c.den?.kind === 'factor') ids.add(c.den.id);
+  }
+  return ids;
+}
+
+/** Cards used up in every one of `chains` -- greyed out in the bank. */
+export function usedEverywhere(chains) {
+  const [first, ...rest] = chains.map((c) => c.used);
+  return new Set([...first].filter((id) => rest.every((s) => s.has(id))));
+}
 
 /** Immutably write a card (or null) into `start`, `col:<uid>:num`, `...:den`. */
 function writeSlot(table, slotId, card) {
@@ -25,6 +45,9 @@ function writeSlot(table, slotId, card) {
  */
 export function useChain({ targetUnit, domain = UNIT_DOMAIN, prefix = '', onNudge, onEdit }) {
   const [table, setTable] = useState(emptyTable);
+  const tableRef = useRef(table);
+  tableRef.current = table;
+  const used = useMemo(() => usedCardIds(table), [table]);
 
   const scoped = useCallback((slotId) => `${prefix}${slotId}`, [prefix]);
   const owns = useCallback(
@@ -65,6 +88,15 @@ export function useChain({ targetUnit, domain = UNIT_DOMAIN, prefix = '', onNudg
         return;
       }
 
+      // From the bank, a half already in this table cannot go in again.
+      const fromBank = !(source?.slotId && owns(source.slotId));
+      if (fromBank && card.kind === 'factor' && usedCardIds(tableRef.current).has(card.id)) {
+        onNudge?.(
+          'That half of the conversion factor is already in this table. Each half is used once — tap it in the table to take it back out.'
+        );
+        return;
+      }
+
       setTable((t) => {
         let next = t;
         if (source?.slotId && owns(source.slotId)) next = writeSlot(next, strip(source.slotId), null);
@@ -91,5 +123,5 @@ export function useChain({ targetUnit, domain = UNIT_DOMAIN, prefix = '', onNudg
     [table, targetUnit, domain]
   );
 
-  return { table, analysis, scoped, handleDrop, clearSlot, addColumn, removeColumn, reset };
+  return { table, analysis, used, scoped, handleDrop, clearSlot, addColumn, removeColumn, reset };
 }
