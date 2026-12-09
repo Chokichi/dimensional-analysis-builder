@@ -114,18 +114,38 @@ export function checkPressure(cond, rId, raw) {
 const formatP = (unit) => ({ atm: '1', kPa: '101.325', mmHg: '760' })[unit];
 
 /** The volume in liters. */
-export function checkVolumeL(volume, raw) {
+export function checkVolumeL(volume, raw, why = 'R uses liters') {
   const typed = parseStudentNumber(raw);
   const truth = volume.unit === 'mL' ? volume.value / 1000 : volume.value;
   if (!isFinite(typed)) return { ok: false, message: 'Type the volume in liters.' };
   if (near(typed, truth, 0.002)) return { ok: true, value: typed };
   if (volume.unit === 'mL' && near(typed, volume.value, 0.002)) {
-    return { ok: false, message: `That is still milliliters. R uses liters: 1000 mL = 1 L.` };
+    return { ok: false, message: `That is still milliliters. ${why}: 1000 mL = 1 L.` };
   }
   if (volume.unit === 'mL' && near(typed, volume.value * 1000, 0.002)) {
     return { ok: false, message: 'The conversion went the wrong way: a liter is bigger, so there are fewer liters than milliliters.' };
   }
-  return { ok: false, message: 'Write the gas volume in liters.' };
+  return { ok: false, message: 'Write the volume in liters: 1000 mL = 1 L.' };
+}
+
+/** Molarity = moles ÷ liters, from the student's own moles and liters. */
+export function checkMolaritySolve({ n, V, raw, formula }) {
+  const typed = parseStudentNumber(raw);
+  const want = n / V;
+  if (!isFinite(typed)) return { ok: false, message: 'Type the molarity you get.' };
+  if (near(typed, want, 0.01)) return { ok: true, value: typed };
+  if (near(typed, V / n, 0.01)) {
+    return { ok: false, message: 'Upside down: molarity is moles ÷ liters, so the moles go on top.' };
+  }
+  if (near(typed, n * V, 0.01)) return { ok: false, message: 'Divide the moles by the liters, do not multiply.' };
+  if (near(typed, n / (V * 1000), 0.01)) {
+    return { ok: false, message: 'That divides by milliliters. Molarity is per liter: use the liters.' };
+  }
+  const log = Math.log10(Math.abs(typed / want));
+  if (isFinite(log) && Math.abs(log - Math.round(log)) < 0.02 && Math.round(log) !== 0) {
+    return { ok: false, message: 'Off by a power of ten — check the decimal point as you divide.' };
+  }
+  return { ok: false, message: `Work out moles ÷ liters with the values shown; the answer is in M ${formulaLabel(formula)}.` };
 }
 
 /** The temperature in kelvin; 273 is accepted as readily as 273.15. */

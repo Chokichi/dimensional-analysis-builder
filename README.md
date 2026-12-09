@@ -234,9 +234,15 @@ mode tabs:
    (the map's box is in liters) and the molarity rewritten as `0.400 mol = 1 L`.
    Slips named: mL and L swapped, molarity upside down or per milliliter, the
    other solution's molarity, and clicking the volume of the solution whose
-   molarity is unknown. *Find a molarity* ends at L of B(aq) on the map but
-   calculates in two parts, as at level 1: (a) the table to moles of B,
-   (b) dividing by the liters of B solution.
+   molarity is unknown. In *Find a molarity* the table ends at **mol of B**,
+   not L of B(aq): the liters of B are given, so it is the moles that need
+   stoichiometry (clicking L of B(aq) is answered with exactly that). Step 2
+   adds writing the volume of B solution in liters. Step 3 has two parts:
+   (a) the table to moles of B, then (b) M = mol ÷ L, shown with the
+   student's moles and liters filled in (slips named: upside down,
+   multiplied, divided by milliliters). Mol of B is clickable as an end on
+   every question; anywhere else it is answered with where the route
+   still has to go.
 
    **Gases** (level 2 only) go along the L(g) route, in either direction: a
    volume of gas A at a temperature and pressure, to grams of B; or grams of

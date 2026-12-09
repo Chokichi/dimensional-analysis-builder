@@ -142,7 +142,7 @@ function Edge({ from, to, label, state, labelAt = 0.5, anchor = 'middle', dx = 0
 /**
  * Props
  *   A, B          formula labels once named, else null (drawn as "A", "B")
- *   start, end    chosen route ids ('g' | 'aq' | 'gas') or null
+ *   start, end    chosen route ids ('g' | 'aq' | 'gas'; end may also be 'mol') or null
  *   pick          'start' | 'end' | null -- which side is waiting for a click
  *   onPick        (side, routeId) => void
  *   wrong         { side, id } of a rejected click, shown briefly
@@ -291,7 +291,21 @@ export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built
           />
         ))}
         <Box at={L.molA} size={L.mol} lines={[`mol of ${a}`]} label={`mol of ${a}`} state={[start ? 'chosen' : '', nowBox('molA') ? 'now' : ''].join(' ')} />
-        <Box at={L.molB} size={L.mol} lines={[`mol of ${b}`]} label={`mol of ${b}`} state={[ratioOn ? 'chosen' : '', nowBox('molB') ? 'now' : ''].join(' ')} />
+        {/* mol of B is an end too: a molarity question's table stops there */}
+        <Box
+          at={L.molB}
+          size={L.mol}
+          lines={[`mol of ${b}`]}
+          label={`mol of ${b}`}
+          state={
+            wrong && wrong.side === 'end' && wrong.id === 'mol'
+              ? 'wrong'
+              : pick === 'end'
+                ? nowBox('end:*') ? 'pickable now' : 'pickable'
+                : [ratioOn || end === 'mol' ? 'chosen' : '', nowBox('molB') || (end === 'mol' && nowBox('end')) ? 'now' : ''].join(' ')
+          }
+          onPick={pick === 'end' ? () => onPick('end', 'mol') : null}
+        />
         {MAP_ROUTES.map((route) => (
           <Box
             key={`r-${route.id}`}

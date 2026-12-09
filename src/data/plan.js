@@ -27,7 +27,12 @@ export const MAP_ROUTES = [
   { id: 'g', edge: 'Molar mass', label: (s) => `g of ${s}` },
   { id: 'aq', edge: 'M = mol/L', label: (s) => `L of ${s}(aq)` },
 ];
-export const ROUTES_BY_ID = Object.fromEntries(MAP_ROUTES.map((r) => [r.id, r]));
+/**
+ * Stopping at mol of B is a route too: a molarity question's table ends
+ * there, and the molarity is worked out from those moles afterwards.
+ */
+export const MOL_ROUTE = { id: 'mol', label: (s) => `mol of ${s}` };
+export const ROUTES_BY_ID = Object.fromEntries([...MAP_ROUTES, MOL_ROUTE].map((r) => [r.id, r]));
 
 /** Which box an amount sits in. Volumes are solutions until gases arrive. */
 export function routeOf(u) {
@@ -38,12 +43,13 @@ export function routeOf(u) {
 }
 
 /**
- * The box the answer ends in. A molarity question's chain stops at moles,
- * but on the map it ends at the solution: molarity is moles per liter of it.
+ * The box the table ends in. A molarity question's table stops at moles of
+ * B: the liters of B are already known, so it is the moles that need
+ * stoichiometry, and molarity = mol / L is a step of its own after that.
  */
 export function endRoute(problem) {
   if (problem.kind === 'gas' && problem.direction === 'to') return 'gas';
-  return problem.kind === 'molarity' ? 'aq' : routeOf(problem.target);
+  return problem.kind === 'molarity' ? 'mol' : routeOf(problem.target);
 }
 
 /** The box the given amount starts in. A volume of gas is not a solution. */
@@ -73,10 +79,23 @@ export function checkRoute(problem, side, routeId) {
       message: `That route starts from ${WHAT_ROUTE_NEEDS[routeId]}. The amount you picked is ${WHAT_IT_GIVES[right]}.`,
     };
   }
-  const asks =
-    problem.kind === 'molarity'
-      ? 'a molarity, which is moles per liter of solution'
-      : WHAT_IT_ASKS[right];
+  if (problem.kind === 'molarity') {
+    const f = formulaLabel(unitSpecies(problem.target));
+    return {
+      ok: false,
+      message:
+        routeId === 'aq'
+          ? `Molarity is moles per liter — and you already know the liters: the question gives the volume of ${f} solution. What you cannot read off is the moles of ${f}, so that is where the table has to go. The molarity comes after, as moles ÷ liters.`
+          : `Molarity is moles per liter. The volume of ${f} solution is given, so the table only has to find moles of ${f}.`,
+    };
+  }
+  if (routeId === 'mol') {
+    return {
+      ok: false,
+      message: `Moles is not the end: the question asks for ${WHAT_IT_ASKS[right]}, so the route goes on past mol of ${formulaLabel(unitSpecies(problem.target))}.`,
+    };
+  }
+  const asks = WHAT_IT_ASKS[right];
   return {
     ok: false,
     message: `That route ends in ${WHAT_ROUTE_NEEDS[routeId]}, but the question asks for ${asks}.`,
@@ -492,7 +511,7 @@ export function planSteps(problem, plan = {}) {
   const startFactors = { g: ['mmA'], aq: ['volA', 'MA'], gas: gasStart() }[startRoute(problem)];
   const endFactors =
     problem.kind === 'molarity'
-      ? []
+      ? ['VB'] // the liters of B solution, for molarity = mol / L
       : { g: ['mmB'], aq: ['MB', 'volB'], gas: gasEnd() }[endRoute(problem)];
   return [
     ...['given', 'start', 'A', ...startFactors].map((id) => ({ id, group: 1 })),

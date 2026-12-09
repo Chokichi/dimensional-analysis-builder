@@ -90,3 +90,45 @@ export default function GasLawBox({ solveFor, formula, R, P, V, T, n, value, onC
     </section>
   );
 }
+
+/**
+ * Molarity = moles ÷ liters, with the student's moles (from the table) and
+ * liters (from step 2) filled in -- the same kind of separate equation step
+ * as the gas law, for a quantity the table does not reach.
+ */
+export function MolarityLawBox({ formula, n, V, value, onChange, title, locked = false }) {
+  const f = formulaLabel(formula);
+  return (
+    <section className="limiting-step gas-law">
+      <h2 className="bank-title">{title}</h2>
+      <p className="bank-sub">
+        Molarity is moles of solute per liter of solution: M = mol ÷ L. Your moles from the table
+        and your liters from step 2 are in.
+      </p>
+      <div className="gl-row">
+        <span className="gl-lhs">M</span>
+        <span className="gl-eq">=</span>
+        <span className="gl-frac" aria-label="moles over liters">
+          <span className="gl-top"><Q v={n}>mol {f}</Q></span>
+          <span className="gl-bar" />
+          <span className="gl-bottom"><Q v={V}>L {f} solution</Q></span>
+        </span>
+        <span className="gl-eq">=</span>
+        <span className="answer-input">
+          <input
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="answer"
+            aria-label={`Molarity of the ${f}`}
+            value={value}
+            readOnly={locked}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <span className="answer-unit">M {f}</span>
+        </span>
+        {!locked && <button type="submit" className="btn primary">Check</button>}
+      </div>
+    </section>
+  );
+}
