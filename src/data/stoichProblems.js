@@ -2,6 +2,7 @@ import { REACTIONS, REACTIONS_BY_ID, speciesOf, equationLabel } from './reaction
 import { formulaLabel, molarMass } from '../lib/formula.js';
 import { unit, yieldFrom, stoichLabel, molesFromSolution } from './stoichiometry.js';
 import { fill, parseStem, stemText } from '../lib/stem.js';
+import { GASES, PRESSURES, STP, TEMPERATURES, litresOfGas, molesOfGas } from './gas.js';
 
 /** A marked-up stem as the two fields a problem carries. */
 const stem = (text) => {
@@ -327,6 +328,128 @@ export function generateVolumeProblem(reactionIds, { avoid = null } = {}) {
   return null;
 }
 
+/* ---------------------------------- gases ---------------------------------- */
+
+/*
+ * Two directions. "From": a volume of gas A at a temperature and pressure (or
+ * at STP), find grams of B. "To": grams of A, find the volume of gas B at
+ * given conditions. The conditions are marked as pieces of the given amount
+ * ([[given:T|...]], [[given:P|...]], [[given:STP|...]]) when they belong to
+ * gas A, and as [[cond:...]] when they describe the gas being found -- needed
+ * later, but no use for moles at the start.
+ */
+const GAS_VOLUMES = [
+  { display: '1.50', value: 1.5, unit: 'L' }, { display: '2.00', value: 2, unit: 'L' },
+  { display: '2.50', value: 2.5, unit: 'L' }, { display: '3.75', value: 3.75, unit: 'L' },
+  { display: '5.00', value: 5, unit: 'L' }, { display: '10.0', value: 10, unit: 'L' },
+  { display: '12.5', value: 12.5, unit: 'L' }, { display: '250.', value: 250, unit: 'mL' },
+  { display: '500.', value: 500, unit: 'mL' }, { display: '750.', value: 750, unit: 'mL' },
+];
+const STP_SHARE = 0.4;
+const SENSIBLE_LITRES = { min: 0.1, max: 500 };
+
+const GAS_FROM_ASKS = {
+  reactant: [
+    '[[given:V|{V} of {A}]] {COND} reacts completely. [[find|How many grams of {B}]] {VERB}?',
+    'A sample of [[given:V|{V} of {A}]] gas, measured {COND}, is used up in the reaction. [[find|How many grams of {B}]] {VERB}?',
+  ],
+  product: [
+    'The reaction produces [[given:V|{V} of {A}]], collected {COND}. [[find|How many grams of {B}]] {VERB}?',
+  ],
+};
+const GAS_FROM_VERB = {
+  'reactant->product': 'are produced',
+  'reactant->reactant': 'react with it',
+  'product->reactant': 'reacted',
+  'product->product': 'formed alongside it',
+};
+const GAS_TO_ASKS = {
+  'reactant->product': ['[[given|{m} of {A}]] reacts completely. [[find|What volume of {B}]], in liters, is produced {COND}?'],
+  'reactant->reactant': ['[[find|What volume of {B}]], in liters, measured {COND}, is needed to react completely with [[given|{m} of {A}]]?'],
+  'product->reactant': ['[[find|What volume of {B}]], in liters, measured {COND}, must react to produce [[given|{m} of {A}]]?'],
+  'product->product': ['[[find|What volume of {B}]], in liters, measured {COND}, forms alongside [[given|{m} of {A}]]?'],
+};
+
+function gasConditions() {
+  if (Math.random() < STP_SHARE) return STP;
+  return { stp: false, T: pick(TEMPERATURES), P: pick(PRESSURES) };
+}
+
+/** The conditions as stem text, marked with the role they play. */
+function conditionText(cond, role) {
+  if (cond.stp) return `[[${role}:STP|at STP]]`;
+  return `at [[${role}:T|${cond.T.display}]] and [[${role}:P|${cond.P.display}]]`;
+}
+
+export function generateGasProblem(reactionIds, { avoid = null } = {}) {
+  const pool = REACTIONS.filter(
+    (r) => reactionIds.includes(r.id) && speciesOf(r).some((t) => GASES.has(t.formula))
+  );
+  if (!pool.length) return null;
+
+  for (let tries = 0; tries < 200; tries++) {
+    const reaction = pick(pool);
+    const species = speciesOf(reaction);
+    const gases = species.filter((t) => GASES.has(t.formula));
+    const direction = Math.random() < 0.5 ? 'from' : 'to';
+    const g = pick(gases);
+    const other = pick(species.filter((t) => t.formula !== g.formula));
+    const [a, b] = direction === 'from' ? [g, other] : [other, g];
+    const cond = gasConditions();
+    const key = `${roleOf(reaction, a.formula)}->${roleOf(reaction, b.formula)}`;
+    if (avoid && avoid.reactionId === reaction.id && avoid.kind === 'gas') continue;
+
+    const ca = a.coeff;
+    const cb = b.coeff;
+    let problem;
+    if (direction === 'from') {
+      const V = pick(GAS_VOLUMES);
+      const litres = V.unit === 'mL' ? V.value / 1000 : V.value;
+      const grams = (molesOfGas(litres, cond) * cb * molarMass(b.formula)) / ca;
+      if (!sensible(grams)) continue;
+      const text = fill(pick(GAS_FROM_ASKS[roleOf(reaction, a.formula)]), {
+        COND: conditionText(cond, 'given'),
+        VERB: GAS_FROM_VERB[key],
+        V: `${V.display} ${V.unit}`,
+        A: formulaLabel(a.formula),
+        B: formulaLabel(b.formula),
+      });
+      problem = {
+        direction,
+        gas: { formula: a.formula, cond, volume: V },
+        start: { value: V.value, display: V.display, unit: unit(V.unit, a.formula) },
+        target: unit('g', b.formula),
+        ...stem(text),
+      };
+    } else {
+      const m = pick(MASSES);
+      const litres = litresOfGas(((m / molarMass(a.formula)) * cb) / ca, cond);
+      if (!within(litres, SENSIBLE_LITRES)) continue;
+      const text = fill(pick(GAS_TO_ASKS[key]), {
+        COND: conditionText(cond, 'cond'),
+        m: `${m} g`,
+        A: formulaLabel(a.formula),
+        B: formulaLabel(b.formula),
+      });
+      problem = {
+        direction,
+        gas: { formula: b.formula, cond },
+        start: { value: m, unit: unit('g', a.formula) },
+        target: unit('L', b.formula),
+        ...stem(text),
+      };
+    }
+    return {
+      id: `gas-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      mode: 'stoich',
+      kind: 'gas',
+      reactionId: reaction.id,
+      ...problem,
+    };
+  }
+  return null;
+}
+
 /**
  * `kind` is one of 'basic', 'limiting', 'molarity', 'volume'; a family --
  * 'mixed' (the two mass kinds), 'solution' (the two solution kinds), 'all';
@@ -338,8 +461,11 @@ export const STOICH_KINDS = [
   { id: 'limiting', label: 'Limiting reactant', note: 'two chains, then compare' },
   { id: 'molarity', label: 'Find a molarity', note: 'moles first, then molarity as its own step' },
   { id: 'volume', label: 'Find a volume', note: 'mL of one solution to mL of another' },
+  { id: 'gas', label: 'Gases', note: 'PV = nRT, or 22.4 L/mol at STP — help level 2 only', planOnly: true },
 ];
 export const SOLUTION_KINDS = ['molarity', 'volume'];
+/** Types level 1 can show: a gas law does not fit in a conversion table. */
+export const LEVEL1_KINDS = STOICH_KINDS.filter((k) => !k.planOnly).map((k) => k.id);
 export const AQUEOUS_CATEGORIES = AQUEOUS;
 
 export function generateStoichProblem(reactionIds, { kind = 'mixed', avoid = null } = {}) {
@@ -359,6 +485,7 @@ export function generateStoichProblem(reactionIds, { kind = 'mixed', avoid = nul
     limiting: generateLimitingProblem,
     molarity: generateMolarityProblem,
     volume: generateVolumeProblem,
+    gas: generateGasProblem,
   }[choice] ?? generateBasicProblem;
 
   // The chosen kind may be impossible with the reactions switched on (no
@@ -392,8 +519,25 @@ function solutionValueBank(problem) {
 }
 
 /** Candidate starting-value cards: the real one plus near misses. */
+/**
+ * Near misses for a gas volume: the right number on the wrong substance, and
+ * the number read in the other volume unit.
+ */
+function gasValueBank(problem) {
+  const { start } = problem;
+  const a = start.unit.split('|')[1];
+  const dim = start.unit.split('|')[0];
+  const b = problem.target.split('|')[1];
+  return [
+    { value: start.value, display: start.display, unit: unit(dim, a) },
+    { value: start.value, display: start.display, unit: unit(dim, b) },
+    { value: start.value, display: start.display, unit: unit(dim === 'L' ? 'mL' : 'L', a) },
+  ];
+}
+
 export function stoichValueBank(problem, index = 0) {
   if (problem.solutions) return solutionValueBank(problem);
+  if (problem.kind === 'gas' && problem.direction === 'from') return gasValueBank(problem);
   const given = problem.kind === 'limiting' ? problem.given[index] : problem.start;
   const reaction = REACTIONS_BY_ID[problem.reactionId];
   const cards = [{ value: given.value, unit: given.unit }];

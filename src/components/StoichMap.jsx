@@ -170,6 +170,9 @@ const FOCUS = {
   mmB: { edges: ['end'] },
   MB: { edges: ['end'] },
   volB: { boxes: ['end'] }, // out of the box's liters into the mL asked for
+  // the gas law's pieces are all the PV = nRT arrow
+  ...Object.fromEntries(['methodA', 'RA', 'PA', 'VA', 'TA', 'stpA'].map((id) => [id, { edges: ['start'] }])),
+  ...Object.fromEntries(['methodB', 'RB', 'PB', 'TB', 'stpB'].map((id) => [id, { edges: ['end'] }])),
 };
 
 export default function StoichMap({ A, B, start, end, pick, onPick, wrong, built = {}, ratioOn, focus }) {

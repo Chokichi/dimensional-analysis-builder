@@ -1,6 +1,6 @@
 import { REACTIONS_BY_ID, speciesOf } from './reactions.js';
 import { ATOMIC_MASS, formulaLabel, molarMass, parseFormula } from '../lib/formula.js';
-import { stoichFactor, unit, unitDim, unitSpecies } from './stoichiometry.js';
+import { stoichFactor, stoichTruth, unit, unitDim, unitSpecies } from './stoichiometry.js';
 import { parseStudentNumber } from '../lib/engine.js';
 
 /**
@@ -42,7 +42,14 @@ export function routeOf(u) {
  * but on the map it ends at the solution: molarity is moles per liter of it.
  */
 export function endRoute(problem) {
+  if (problem.kind === 'gas' && problem.direction === 'to') return 'gas';
   return problem.kind === 'molarity' ? 'aq' : routeOf(problem.target);
+}
+
+/** The box the given amount starts in. A volume of gas is not a solution. */
+export function startRoute(problem) {
+  if (problem.kind === 'gas' && problem.direction === 'from') return 'gas';
+  return routeOf(problem.start.unit);
 }
 
 const WHAT_ROUTE_NEEDS = {
@@ -50,11 +57,15 @@ const WHAT_ROUTE_NEEDS = {
   g: 'a mass in grams',
   aq: 'a volume of a solution whose molarity you know',
 };
-const WHAT_IT_GIVES = { g: 'a mass in grams', aq: 'a volume of solution and its molarity' };
-const WHAT_IT_ASKS = { g: 'a mass in grams', aq: 'a volume of solution' };
+const WHAT_IT_GIVES = {
+  g: 'a mass in grams',
+  aq: 'a volume of solution and its molarity',
+  gas: 'a volume of gas, with its temperature and pressure',
+};
+const WHAT_IT_ASKS = { g: 'a mass in grams', aq: 'a volume of solution', gas: 'a volume of gas' };
 
 export function checkRoute(problem, side, routeId) {
-  const right = side === 'start' ? routeOf(problem.start.unit) : endRoute(problem);
+  const right = side === 'start' ? startRoute(problem) : endRoute(problem);
   if (routeId === right) return { ok: true };
   if (side === 'start') {
     return {
@@ -93,13 +104,20 @@ export function checkGivenPart(part, problem, picked = []) {
         vol: 'That is the volume. A volume of solution only becomes moles with its molarity — click the molarity too.',
         M: 'That is the molarity: moles in every liter. To get moles you also need how many liters — click the volume too.',
       };
-      return { ok: false, partial: true, message: PARTIAL[part.piece] ?? 'That is part of it — click the rest.' };
+      if (PARTIAL[part.piece]) return { ok: false, partial: true, message: PARTIAL[part.piece] };
+      return { ok: false, partial: true, message: gasPartial(part, missing) };
     }
     case 'unknownvol':
       return {
         ok: false,
         message:
           'That is a volume of solution, but its molarity is not given, so it cannot tell you moles. Look for a volume that comes with its molarity.',
+      };
+    case 'cond':
+      return {
+        ok: false,
+        message:
+          'Those are the conditions of the gas the question asks about — you will need them in step 2. For moles now, look for an amount of a substance.',
       };
     case 'find':
       return {
@@ -143,12 +161,32 @@ export function checkFindPart(part) {
         message:
           'That volume is information you are given — you will need it at the very end. Look for the part that asks a question.',
       };
+    case 'cond':
+      return {
+        ok: false,
+        message:
+          'Those are the conditions the gas is measured at — you will need them in a moment. Click the part that asks a question.',
+      };
     default:
       return {
         ok: false,
         message: 'That part does not say what to find. Look for "how many", "what mass" or "calculate".',
       };
   }
+}
+
+const GAS_PIECE = { V: 'volume', T: 'temperature', P: 'pressure', STP: 'temperature and pressure' };
+
+/** What a gas amount still lacks, after one of its pieces is clicked. */
+function gasPartial(part, missing) {
+  const still = missing.map((p) => GAS_PIECE[p.piece]).join(' and the ');
+  const lead = {
+    V: 'That is the volume of the gas.',
+    T: 'That is the temperature of the gas.',
+    P: 'That is the pressure of the gas.',
+    STP: '"At STP" gives the temperature and pressure: 0 °C and 1 atm.',
+  }[part.piece] ?? 'That is part of it.';
+  return `${lead} A gas's moles depend on its volume, temperature and pressure — click the ${still} too.`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -439,14 +477,72 @@ export function builtMolarity(formula, mol, L, raw) {
  * milliliters to liters because the box on the map is in liters. A molarity
  * question builds nothing on its way out -- the molarity is what it finds.
  */
-export function planSteps(problem) {
-  const startFactors = { g: ['mmA'], aq: ['volA', 'MA'] }[routeOf(problem.start.unit)];
+export function planSteps(problem, plan = {}) {
+  // A gas side first chooses its method; what follows depends on the choice.
+  const gasStart = () => {
+    if (plan.methodA === 'stp') return ['methodA', ...(unitDim(problem.start.unit) === 'mL' ? ['volA'] : []), 'stpA'];
+    if (plan.methodA === 'nRT') return ['methodA', 'RA', 'PA', 'VA', 'TA'];
+    return ['methodA'];
+  };
+  const gasEnd = () => {
+    if (plan.methodB === 'stp') return ['methodB', 'stpB'];
+    if (plan.methodB === 'nRT') return ['methodB', 'RB', 'PB', 'TB'];
+    return ['methodB'];
+  };
+  const startFactors = { g: ['mmA'], aq: ['volA', 'MA'], gas: gasStart() }[startRoute(problem)];
   const endFactors =
-    problem.kind === 'molarity' ? [] : { g: ['mmB'], aq: ['MB', 'volB'] }[endRoute(problem)];
+    problem.kind === 'molarity'
+      ? []
+      : { g: ['mmB'], aq: ['MB', 'volB'], gas: gasEnd() }[endRoute(problem)];
   return [
     ...['given', 'start', 'A', ...startFactors].map((id) => ({ id, group: 1 })),
     ...['find', 'B', 'isStoich', 'end', 'ratio', ...endFactors].map((id) => ({ id, group: 2 })),
   ];
+}
+
+export function builtStp(formula, L, mol, raw) {
+  return {
+    id: `built|stp|${formula}`,
+    kind: 'molar-volume',
+    left: { value: L, display: raw.L, unit: unit('L', formula) },
+    right: { value: mol, display: raw.mol, unit: unit('mol', formula) },
+  };
+}
+
+/**
+ * The table's part of a gas question, when PV = nRT does the gas side: from
+ * the moles the student got out of the gas law to grams of B, or from grams
+ * of A to the moles of B the gas law will need. Otherwise the whole question.
+ */
+export function gasTableProblem(problem, plan, gasMoles) {
+  if (problem.kind !== 'gas') return problem;
+  const A = unitSpecies(problem.start.unit);
+  const B = unitSpecies(problem.target);
+  if (problem.direction === 'from' && plan.methodA === 'nRT') {
+    if (!gasMoles) return null; // part a first
+    return {
+      ...problem,
+      id: `${problem.id}-b`,
+      kind: 'gas-table',
+      start: { value: gasMoles.value, display: gasMoles.raw, unit: unit('mol', A) },
+    };
+  }
+  if (problem.direction === 'to' && plan.methodB === 'nRT') {
+    return { ...problem, id: `${problem.id}-a`, kind: 'gas-table', target: unit('mol', B) };
+  }
+  return problem;
+}
+
+/** What a gas question's table should come to, from its own starting value. */
+export function gasTableTruth(tp) {
+  if (tp.kind !== 'gas-table') return stoichTruth(tp);
+  const terms = speciesOf(REACTIONS_BY_ID[tp.reactionId]);
+  const A = unitSpecies(tp.start.unit);
+  const B = unitSpecies(tp.target);
+  const ratio = terms.find((t) => t.formula === B).coeff / terms.find((t) => t.formula === A).coeff;
+  return unitDim(tp.start.unit) === 'mol'
+    ? tp.start.value * ratio * molarMass(B)
+    : (tp.start.value / molarMass(A)) * ratio;
 }
 
 /** The table's domain, but looking up the student's factors first. */

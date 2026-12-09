@@ -20,7 +20,7 @@ const DEFAULT_OPTIONS = {
   showDistractors: true,
   source: 'mixed', // 'presets' | 'generated' | 'mixed'
   genSteps: 0,
-  stoichKinds: ['basic', 'limiting', 'molarity', 'volume'],
+  stoichKinds: ['basic', 'limiting', 'molarity', 'volume', 'gas'],
   fadeAfter: 3, // clean solves in a row before suggesting less help; 0 = never
 };
 

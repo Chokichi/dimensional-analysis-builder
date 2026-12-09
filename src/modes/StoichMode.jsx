@@ -15,7 +15,7 @@ import {
   stoichTruth,
   yieldFrom,
 } from '../data/stoichiometry.js';
-import { generateStoichProblem, stoichValueBank } from '../data/stoichProblems.js';
+import { generateStoichProblem, stoichValueBank, LEVEL1_KINDS } from '../data/stoichProblems.js';
 import { analyzeTable, checkAnswer, formatNum, parseStudentNumber, valueCard } from '../lib/engine.js';
 import { useChain } from '../lib/useChain.js';
 
@@ -31,11 +31,16 @@ const FACTOR_GROUPS = [
   { kind: 'mole-ratio', label: 'Mole ratios from the equation', tone: 'sys-bridge' },
 ];
 
+const level1Kinds = (options) => {
+  const kinds = (options.stoichKinds ?? []).filter((k) => LEVEL1_KINDS.includes(k));
+  return kinds.length ? kinds : ['basic'];
+};
+
 /** Stoichiometry practice: one chain for a basic question, two for limiting. */
 export default function StoichMode({ reactionIds, options, registerChain, onNudge, onSolved }) {
   const [problem, setProblem] = useState(
     () =>
-      generateStoichProblem(reactionIds, { kind: options.stoichKinds ?? ['basic'] }) ??
+      generateStoichProblem(reactionIds, { kind: level1Kinds(options) }) ??
       generateStoichProblem(reactionIds, { kind: 'basic' })
   );
   const [answers, setAnswers] = useState(['', '']);
@@ -73,7 +78,7 @@ export default function StoichMode({ reactionIds, options, registerChain, onNudg
 
   const nextProblem = useCallback(() => {
     const p = generateStoichProblem(reactionIds, {
-      kind: options.stoichKinds ?? ['basic'],
+      kind: level1Kinds(options),
       avoid: problem,
     });
     if (!p) return onNudge('Switch on a reaction or two first.');

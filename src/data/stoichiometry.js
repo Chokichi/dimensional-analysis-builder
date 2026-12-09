@@ -1,6 +1,7 @@
 import { REACTIONS_BY_ID, speciesOf, equationLabel } from './reactions.js';
 import { molarMass, formulaLabel } from '../lib/formula.js';
 import { formatNum } from '../lib/engine.js';
+import { GASES, litresOfGas, molesOfGas } from './gas.js';
 
 /* -------------------------------------------------------------------------- */
 /*  units                                                                      */
@@ -36,7 +37,8 @@ export function stoichQuantity(u) {
   const noun = DIM_NOUN[dim] ?? dim;
   // A volume is a volume *of solution*, which is what makes "milliliters of
   // HCl solution" and "milliliters of NaOH solution" different units.
-  const of = dim === 'L' || dim === 'mL' ? 'solution' : '';
+  // ...unless the substance is a gas, which no reaction here has dissolved.
+  const of = dim === 'L' || dim === 'mL' ? (GASES.has(formula) ? 'gas' : 'solution') : '';
   return `${noun} of ${formulaLabel(formula)}${of ? ' ' + of : ''}`;
 }
 
@@ -236,6 +238,20 @@ export function molarityTruth(problem) {
 
 export function stoichTruth(problem) {
   const reaction = REACTIONS_BY_ID[problem.reactionId];
+
+  // A gas: moles from (or into) the gas law, the mole ratio in between.
+  if (problem.kind === 'gas') {
+    const terms = speciesOf(reaction);
+    const A = unitSpecies(problem.start.unit);
+    const B = unitSpecies(problem.target);
+    const ratio = terms.find((t) => t.formula === B).coeff / terms.find((t) => t.formula === A).coeff;
+    const { cond } = problem.gas;
+    if (problem.direction === 'from') {
+      const litres = unitDim(problem.start.unit) === 'mL' ? problem.start.value / 1000 : problem.start.value;
+      return molesOfGas(litres, cond) * ratio * molarMass(B);
+    }
+    return litresOfGas((problem.start.value / molarMass(A)) * ratio, cond);
+  }
 
   // Solution problems start from a volume of a solution of known molarity.
   if (problem.kind === 'molarity' || problem.kind === 'volume') {

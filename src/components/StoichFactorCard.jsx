@@ -12,6 +12,7 @@ import { factorSideCard } from '../data/stoichiometry.js';
 const TONE = {
   'molar-mass': 'system-metric',
   molarity: 'system-metric',
+  'molar-volume': 'system-metric',
   volume: 'system-imperial',
   'mole-ratio': 'system-bridge',
 };

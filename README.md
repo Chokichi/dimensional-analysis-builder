@@ -238,10 +238,29 @@ mode tabs:
    calculates in two parts, as at level 1: (a) the table to moles of B,
    (b) dividing by the liters of B solution.
 
+   **Gases** (level 2 only) go along the L(g) route, in either direction: a
+   volume of gas A at a temperature and pressure, to grams of B; or grams of
+   A, to the volume of gas B at given conditions. About 40% are at STP. A gas
+   amount has three pieces — volume, temperature, pressure (or "at STP") —
+   and all have to be clicked. The student then picks a method:
+   - **PV = nRT**, always allowed. They pick an R (0.08206, 8.314 or 62.36),
+     then write P in that R's pressure unit, V in liters and T in kelvin, each
+     checked (pressure left in the given unit, mL not converted, °C not
+     converted, 273.15 subtracted, STP read as 0 K or the wrong pressure).
+     The gas law is its own part of step 3, since it relates four quantities
+     and kelvin are reached by adding: the equation is shown with the
+     student's values and units filled in and the units cancelling, and they
+     solve it (slips named: upside down, R or T on the wrong side). For gas A
+     it comes first, and the table starts from the moles they found; for gas
+     B the table goes to moles of B first, then the gas law gives liters.
+   - **22.4 L = 1 mol**, only at STP — offered with a note when the question
+     is at STP, and refused with the reason when it is not. It is built as a
+     conversion factor and goes in the table like any other.
+
    Level 2 draws from the ticked question types it supports — grams to grams,
-   find a molarity, find a volume. Limiting reactant, gases (with the 22.4
-   L/mol note at STP), and the non-stoichiometry types (dilution, mass percent,
-   grams to moles) are next.
+   find a molarity, find a volume, gases. Gases never appear at level 1, even
+   if ticked. Limiting reactant and the non-stoichiometry types (dilution,
+   mass percent, grams to moles) are next.
 
 **Suggesting less help.** When a student solves several questions in a row
 with no wrong check (3 by default, set under Instructor setup → Options), a
@@ -279,6 +298,7 @@ periodic table on the wall.
 | `src/data/stoichProblems.js` | Question generators: grams to grams, limiting reactant, find a molarity, find a volume. |
 | `src/modes/` | The mode components: unit conversion, stoichiometry level 1, and `StoichPlanMode.jsx` for level 2; `App.jsx` is the shell, and holds the help level and streak. |
 | `src/data/plan.js` | Level 2's checks: each step of the plan, with the slip a wrong answer most likely came from. |
+| `src/data/gas.js` | Gas conditions, R values, PV = nRT and the gas checks (method, pressure, liters, kelvin, solving). `GasLawBox.jsx` draws the substituted equation. |
 | `src/lib/stem.js` | Question stems that mark their parts (`[[given\|…]]`, `[[find\|…]]`), so a student can be asked to point at them. |
 | `src/components/StoichMap.jsx` | The stoichiometry map, drawn wide or stacked for phones. |
 | `src/lib/dnd.jsx` | Pointer-event drag and drop with a tap-to-place and keyboard fallback. |

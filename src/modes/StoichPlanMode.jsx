@@ -5,14 +5,16 @@ import StoichMap from '../components/StoichMap.jsx';
 import { DraggableCard } from '../components/Card.jsx';
 import FeedbackPanel from '../components/FeedbackPanel.jsx';
 import MolarityStep, { gradeMolarityQuestion } from '../components/MolarityStep.jsx';
+import GasLawBox from '../components/GasLawBox.jsx';
 import { REACTIONS_BY_ID, speciesOf } from '../data/reactions.js';
-import { STOICH_DOMAIN, equationLabel, formulaLabel, stoichLabel, unitSpecies } from '../data/stoichiometry.js';
+import { STOICH_DOMAIN, equationLabel, formulaLabel, stoichLabel, unit, unitSpecies } from '../data/stoichiometry.js';
 import { generateStoichProblem, stoichValueBank } from '../data/stoichProblems.js';
 import {
   ROUTES_BY_ID,
   builtMolarMass,
   builtMolarity,
   builtRatio,
+  builtStp,
   builtVolume,
   checkFindPart,
   checkGivenPart,
@@ -23,15 +25,27 @@ import {
   checkRoute,
   checkSpecies,
   checkVolumeFactor,
+  gasTableProblem,
+  gasTableTruth,
   planDomain,
   planSteps,
 } from '../data/plan.js';
+import {
+  R_BY_ID,
+  R_OPTIONS,
+  checkGasMethod,
+  checkGasSolve,
+  checkKelvin,
+  checkPressure,
+  checkStpFactor,
+  checkVolumeL,
+} from '../data/gas.js';
 import { ATOMIC_MASS, parseFormula } from '../lib/formula.js';
-import { checkAnswer, valueCard } from '../lib/engine.js';
+import { checkAnswer, parseStudentNumber, valueCard } from '../lib/engine.js';
 import { useChain } from '../lib/useChain.js';
 
 /** The question types level 2 can plan so far. */
-export const PLAN_KINDS = ['basic', 'molarity', 'volume'];
+export const PLAN_KINDS = ['basic', 'molarity', 'volume', 'gas'];
 
 /**
  * What each step asks. Which steps a problem has, and in what order, comes
@@ -55,6 +69,17 @@ const ASK = {
   mmB: 'Build the conversion factor between moles and grams of B.',
   MB: 'Build the conversion factor between moles and liters of B: its molarity.',
   volB: 'The map ends in liters of B, but the question asks for milliliters. Build the conversion between them.',
+  methodA: 'How will you get from liters of gas A to moles?',
+  RA: 'Choose a value of R. Its units decide the units P must be in.',
+  PA: 'Write the pressure of A in the units of your R.',
+  VA: 'Write the volume of A in liters.',
+  TA: 'Write the temperature of A in kelvin.',
+  stpA: 'Build the STP conversion factor between liters and moles of A.',
+  methodB: 'How will you get from moles of B to liters of gas?',
+  RB: 'Choose a value of R. Its units decide the units P must be in.',
+  PB: 'Write the pressure of B in the units of your R.',
+  TB: 'Write the temperature of B in kelvin.',
+  stpB: 'Build the STP conversion factor between moles and liters of B.',
 };
 
 /** Where on the map the current step lands, said in words beside the swatch. */
@@ -69,6 +94,12 @@ const MAP_CUE = {
   mmB: 'This factor is the highlighted arrow.',
   MB: 'This factor is the highlighted arrow.',
   volB: 'It takes the highlighted box into the units the question asks for.',
+  ...Object.fromEntries(
+    ['methodA', 'RA', 'PA', 'VA', 'TA', 'stpA', 'methodB', 'RB', 'PB', 'TB', 'stpB'].map((id) => [
+      id,
+      'This is the highlighted gas arrow.',
+    ])
+  ),
 };
 
 const GROUPS = {
@@ -77,8 +108,9 @@ const GROUPS = {
   3: { title: 'Step 3 · Calculate', sub: 'Set up the table using only the conversion factors you built.' },
 };
 
-const FACTOR_STEPS = ['mmA', 'volA', 'MA', 'ratio', 'mmB', 'MB', 'volB'];
+const FACTOR_STEPS = ['mmA', 'volA', 'MA', 'stpA', 'ratio', 'mmB', 'MB', 'volB', 'stpB'];
 const EMPTY_PLAN = Object.fromEntries(Object.keys(ASK).map((id) => [id, null]));
+const KELVIN_UNIT = 'K';
 const EMPTY_INPUTS = { x: '', y: '' };
 
 const side = (s) => `${s.display ?? s.value} ${stoichLabel(s.unit)}`;
@@ -105,6 +137,17 @@ function summary(id, plan, problem) {
     case 'volB': return <>Milliliters to liters: <strong>{side(f.left)} = {side(f.right)}</strong></>;
     case 'MA':
     case 'MB': return <>Molarity: <strong>{side(f.right)} = {side(f.left)}</strong></>;
+    case 'methodA':
+    case 'methodB': return <>Method: <strong>{f === 'stp' ? '22.4 L = 1 mol (STP)' : 'PV = nRT'}</strong></>;
+    case 'RA':
+    case 'RB': return <>R = <strong>{R_BY_ID[f].value} {R_BY_ID[f].units}</strong></>;
+    case 'PA':
+    case 'PB': return <>P = <strong>{f.raw} {R_BY_ID[plan[id === 'PA' ? 'RA' : 'RB']].pressure}</strong></>;
+    case 'VA': return <>V = <strong>{f.raw} L</strong></>;
+    case 'TA':
+    case 'TB': return <>T = <strong>{f.raw} {KELVIN_UNIT}</strong></>;
+    case 'stpA':
+    case 'stpB': return <>Molar volume at STP: <strong>{side(f.left)} = {side(f.right)}</strong></>;
     default: return null;
   }
 }
@@ -139,13 +182,32 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   const [inputs, setInputs] = useState(EMPTY_INPUTS);
   const [answer, setAnswer] = useState('');
   const [molarityAnswer, setMolarityAnswer] = useState('');
+  const [gasAnswer, setGasAnswer] = useState('');
+  const [gasResult, setGasResult] = useState(null); // the gas law part, once checked
   const [result, setResult] = useState(null);
   const missed = useRef(false);
   const promptRef = useRef(null);
   const mapRef = useRef(null);
   const clearResult = useCallback(() => setResult(null), []);
 
-  const steps = useMemo(() => (problem ? planSteps(problem) : []), [problem]);
+  // A gas side's steps depend on the method chosen for it.
+  const steps = useMemo(
+    () => (problem ? planSteps(problem, { methodA: plan.methodA, methodB: plan.methodB }) : []),
+    [problem, plan.methodA, plan.methodB]
+  );
+
+  // With PV = nRT, the gas law is a part of its own and the table does the rest.
+  const gasFirst = problem?.kind === 'gas' && problem.direction === 'from' && plan.methodA === 'nRT';
+  const gasLast = problem?.kind === 'gas' && problem.direction === 'to' && plan.methodB === 'nRT';
+  const tableProblem = useMemo(
+    () =>
+      problem
+        ? gasTableProblem(problem, plan, gasFirst && gasResult?.ok ? { value: gasResult.value, raw: gasAnswer.trim() } : null)
+        : null,
+    // gasAnswer is locked once gasResult is ok, so it need not be a dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [problem, plan.methodA, plan.methodB, gasFirst, gasResult]
+  );
 
   // The student's own factors are what the table is built from, so its
   // analysis has to be able to look them up.
@@ -153,10 +215,13 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
     () => FACTOR_STEPS.map((id) => plan[id]).filter(Boolean),
     [plan]
   );
-  const domain = useMemo(() => planDomain(STOICH_DOMAIN, built), [built]);
+  const domain = useMemo(
+    () => ({ ...planDomain(STOICH_DOMAIN, built), truth: gasTableTruth }),
+    [built]
+  );
 
   const chain = useChain({
-    targetUnit: problem?.target,
+    targetUnit: tableProblem?.target ?? problem?.target,
     domain,
     prefix: 'P/',
     onNudge,
@@ -171,6 +236,8 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
     setInputs(EMPTY_INPUTS);
     setAnswer('');
     setMolarityAnswer('');
+    setGasAnswer('');
+    setGasResult(null);
     setResult(null);
     missed.current = false;
     chain.reset();
@@ -188,6 +255,8 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
     chain.reset();
     setAnswer('');
     setMolarityAnswer('');
+    setGasAnswer('');
+    setGasResult(null);
     setResult(null);
   }, [chain]);
 
@@ -220,13 +289,18 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   }, [wrong]);
 
   const valueCards = useMemo(() => {
-    if (!problem) return [];
-    const list = options.showDistractors ? stoichValueBank(problem) : [problem.start];
+    if (!tableProblem) return [];
+    const list =
+      tableProblem.kind === 'gas-table' && tableProblem.direction === 'from'
+        ? [tableProblem.start] // the moles the student found
+        : options.showDistractors
+          ? stoichValueBank(tableProblem)
+          : [tableProblem.start];
     return list.map((c, n) => ({
       ...valueCard(c.value, c.unit, `-p${n}`),
       ...(c.display ? { display: c.display } : {}),
     }));
-  }, [problem, options.showDistractors]);
+  }, [tableProblem, options.showDistractors]);
 
   if (!problem) {
     return (
@@ -243,6 +317,11 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
   const fB = unitSpecies(problem.target);
   const named = (f) => formulaLabel(f);
   const done = (ids) => ids.every((id) => !steps.some((s) => s.id === id) || plan[id] !== null);
+  const isGas = problem.kind === 'gas';
+  /** The conditions of the gas on side A or B, if that side is the gas. */
+  const condOf = (sideAB) =>
+    isGas && (sideAB === 'A') === (problem.direction === 'from') ? problem.gas.cond : null;
+  const tableDone = result?.status === 'correct' && chain.analysis.complete;
 
   /** Record an attempt at the current step. */
   const attempt = (verdict, value, flash) => {
@@ -298,14 +377,73 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
         const v = checkMolarityFactor(problem, formula, x, y);
         return attempt(v, v.ok ? builtMolarity(formula, v.mol, v.L, { mol: x.trim(), L: y.trim() }) : null);
       }
+      case 'PA':
+      case 'PB': {
+        const v = checkPressure(condOf(step.id.slice(-1)), plan[`R${step.id.slice(-1)}`], x);
+        return attempt(v, v.ok ? { raw: x.trim(), value: v.value } : null);
+      }
+      case 'VA': {
+        const v = checkVolumeL(problem.gas.volume, x);
+        return attempt(v, v.ok ? { raw: x.trim(), value: v.value } : null);
+      }
+      case 'TA':
+      case 'TB': {
+        const v = checkKelvin(condOf(step.id.slice(-1)), x);
+        return attempt(v, v.ok ? { raw: x.trim(), value: v.value } : null);
+      }
+      case 'stpA': {
+        const v = checkStpFactor(x, y); // x liters = y moles
+        return attempt(v, v.ok ? builtStp(fA, v.L, v.mol, { L: x.trim(), mol: y.trim() }) : null);
+      }
+      case 'stpB': {
+        const v = checkStpFactor(y, x); // x moles = y liters
+        return attempt(v, v.ok ? builtStp(fB, v.L, v.mol, { L: y.trim(), mol: x.trim() }) : null);
+      }
       default:
         return undefined;
     }
   };
 
+  /** The PV = nRT part: n of gas A before the table, or V of gas B after it. */
+  const gasValues = (sideAB) => {
+    const R = R_BY_ID[plan[`R${sideAB}`]];
+    return {
+      R,
+      raw: {
+        R: R.value,
+        P: plan[`P${sideAB}`].raw,
+        V: plan.VA?.raw,
+        T: plan[`T${sideAB}`].raw,
+        n: answer.trim(),
+      },
+      num: {
+        R: parseStudentNumber(R.value),
+        P: plan[`P${sideAB}`].value,
+        V: plan.VA?.value,
+        T: plan[`T${sideAB}`].value,
+        n: parseStudentNumber(answer),
+      },
+    };
+  };
+
+  const submitGas = (e) => {
+    e.preventDefault();
+    const sideAB = gasFirst ? 'A' : 'B';
+    const { num } = gasValues(sideAB);
+    const v = checkGasSolve({
+      solveFor: gasFirst ? 'n' : 'V',
+      ...num,
+      raw: gasAnswer,
+      formula: gasFirst ? fA : fB,
+    });
+    setGasResult(v);
+    if (!v.ok) missed.current = true;
+    else if (gasLast) onSolved?.(!missed.current, problem.id);
+  };
+
   const submitAnswer = (e) => {
     e.preventDefault();
-    const table = checkAnswer({ raw: answer, problem, table: chain.table, domain });
+    const table = checkAnswer({ raw: answer, problem: tableProblem, table: chain.table, domain });
     const r = isMolarity
       ? gradeMolarityQuestion({
           problem,
@@ -316,7 +454,10 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
         })
       : table;
     setResult(r);
-    const finished = isMolarity ? r.title === 'Correct!' : r.status === 'correct' && chain.analysis.complete;
+    // A gas question that ends in PV = nRT is finished by its gas part.
+    const finished = isMolarity
+      ? r.title === 'Correct!'
+      : r.status === 'correct' && chain.analysis.complete && !gasLast;
     if (finished) onSolved?.(!missed.current, problem.id);
     else if (r.status !== 'correct') missed.current = true;
   };
@@ -437,10 +578,141 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
             )}
           </form>
         );
+      case 'methodA':
+      case 'methodB': {
+        const cond = condOf(step.id.slice(-1));
+        return (
+          <>
+            <p className="gas-given">
+              The gas is {cond.stp ? <>at <strong>STP</strong> (0 °C and 1 atm)</> : <>at <strong>{cond.T.display}</strong> and <strong>{cond.P.display}</strong></>}.
+            </p>
+            <div className="seg">
+              <button type="button" className="seg-btn" onClick={() => attempt(checkGasMethod(cond, 'nRT'), 'nRT')}>
+                PV = nRT
+              </button>
+              <button type="button" className="seg-btn" onClick={() => attempt(checkGasMethod(cond, 'stp'), 'stp')}>
+                22.4 L = 1 mol
+              </button>
+            </div>
+            <p className="step-note">
+              PV = nRT works at any temperature and pressure.
+              {cond.stp ? ' This gas is at STP, so 22.4 L = 1 mol works too.' : ' 22.4 L = 1 mol is only true at STP.'}
+            </p>
+          </>
+        );
+      }
+      case 'RA':
+      case 'RB':
+        return (
+          <div className="seg r-pick">
+            {R_OPTIONS.map((r) => (
+              <button key={r.id} type="button" className="seg-btn" onClick={() => attempt({ ok: true }, r.id)}>
+                {r.value} {r.units}
+              </button>
+            ))}
+          </div>
+        );
+      case 'PA':
+      case 'PB': {
+        const cond = condOf(step.id.slice(-1));
+        const p = R_BY_ID[plan[`R${step.id.slice(-1)}`]].pressure;
+        return (
+          <form className="factor-build" onSubmit={submitFactor}>
+            <p className="step-note">
+              Given: {cond.stp ? 'STP' : cond.P.display}. Your R uses {p}. 1 atm = 101.325 kPa = 760 mmHg; 1 mmHg = 1 torr.
+            </p>
+            <div className="fb-row">
+              <span className="fb-side">P = {box('x', `Pressure in ${p}`, true)} {p}</span>
+              <button type="submit" className="btn primary">Check</button>
+            </div>
+          </form>
+        );
+      }
+      case 'VA':
+        return (
+          <form className="factor-build" onSubmit={submitFactor}>
+            <p className="step-note">Given: {problem.gas.volume.display} {problem.gas.volume.unit}. R uses liters.</p>
+            <div className="fb-row">
+              <span className="fb-side">V = {box('x', 'Volume in liters', true)} L</span>
+              <button type="submit" className="btn primary">Check</button>
+            </div>
+          </form>
+        );
+      case 'TA':
+      case 'TB': {
+        const cond = condOf(step.id.slice(-1));
+        return (
+          <form className="factor-build" onSubmit={submitFactor}>
+            <p className="step-note">
+              Given: {cond.stp ? 'STP' : cond.T.display}. K = °C + 273.15.
+            </p>
+            <div className="fb-row">
+              <span className="fb-side">T = {box('x', 'Temperature in kelvin', true)} K</span>
+              <button type="submit" className="btn primary">Check</button>
+            </div>
+          </form>
+        );
+      }
+      case 'stpA':
+        return (
+          <form className="factor-build" onSubmit={submitFactor}>
+            {factorRow(
+              <>{box('x', `Liters of ${named(fA)} gas`, true)} L {named(fA)}</>,
+              <>{box('y', `Moles of ${named(fA)}`)} mol {named(fA)}</>
+            )}
+          </form>
+        );
+      case 'stpB':
+        return (
+          <form className="factor-build" onSubmit={submitFactor}>
+            {factorRow(
+              <>{box('x', `Moles of ${named(fB)}`, true)} mol {named(fB)}</>,
+              <>{box('y', `Liters of ${named(fB)} gas`)} L {named(fB)}</>
+            )}
+          </form>
+        );
       default:
         return null;
     }
   }
+
+  /** The gas law part, with its own check and message. */
+  const gasPart = (label) => {
+    const sideAB = gasFirst ? 'A' : 'B';
+    const { R, raw } = gasValues(sideAB);
+    const solved = gasResult?.ok;
+    return (
+      <form onSubmit={submitGas}>
+        <GasLawBox
+          solveFor={gasFirst ? 'n' : 'V'}
+          formula={gasFirst ? fA : fB}
+          R={R}
+          P={raw.P}
+          V={raw.V}
+          T={raw.T}
+          n={raw.n}
+          value={gasAnswer}
+          locked={solved}
+          title={label}
+          onChange={(v) => {
+            setGasAnswer(v);
+            setGasResult(null);
+          }}
+        />
+        {gasResult && (
+          <div className={`msg ${solved ? 'msg-correct' : 'msg-incorrect'}`} role="status">
+            <span>
+              {solved
+                ? gasFirst
+                  ? `Right: ${gasAnswer.trim()} mol ${named(fA)}. Now the table takes it to ${stoichLabel(problem.target)}.`
+                  : `Correct! ${gasAnswer.trim()} L of ${named(fB)}.`
+                : gasResult.message}
+            </span>
+          </div>
+        )}
+      </form>
+    );
+  };
 
   const groupState = (g) => {
     if (planned) return 'done';
@@ -528,10 +800,16 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
             onPick={pickRoute}
             wrong={wrong?.side ? wrong : null}
             built={{
-              start: plan.start && done(['mmA', 'volA', 'MA']),
+              start: plan.start && done(['mmA', 'volA', 'MA', 'methodA', 'RA', 'PA', 'VA', 'TA', 'stpA']) && (!gasFirst || Boolean(gasResult?.ok)),
               ratio: Boolean(plan.ratio),
               // a molarity question's last arrow is part b, ticked once it is right
-              end: plan.end && (isMolarity ? result?.title === 'Correct!' : done(['mmB', 'MB', 'volB'])),
+              end:
+                plan.end &&
+                (isMolarity
+                  ? result?.title === 'Correct!'
+                  : gasLast
+                    ? Boolean(gasResult?.ok)
+                    : done(['mmB', 'MB', 'volB', 'methodB', 'stpB'])),
             }}
             ratioOn={plan.isStoich === true}
             focus={step?.id}
@@ -545,14 +823,25 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
           <p className="bank-sub">
             {isMolarity
               ? 'Two parts: (a) the table takes you to moles of B, using only the factors you built; (b) divide by the liters of B solution.'
-              : GROUPS[3].sub}
+              : gasFirst
+                ? 'Two parts: (a) PV = nRT gives moles of A; (b) the table takes those moles to the answer, using only the factors you built.'
+                : gasLast
+                  ? 'Two parts: (a) the table takes you to moles of B, using only the factors you built; (b) PV = nRT turns those moles into liters.'
+                  : GROUPS[3].sub}
           </p>
 
+          {gasFirst && gasPart(`Part a: moles of ${named(fA)} from PV = nRT`)}
+
+          {tableProblem && (
           <form onSubmit={submitAnswer}>
             <div className="chain">
               <section className="bank-section">
                 <h3 className="bank-title">Values</h3>
-                <p className="bank-sub">One of these is the amount the question gives you.</p>
+                <p className="bank-sub">
+                  {gasFirst
+                    ? 'The moles you found in part a are where the table starts.'
+                    : 'One of these is the amount the question gives you.'}
+                </p>
                 <div className="value-row">
                   {valueCards.map((card) => (
                     <DraggableCard key={card.id} card={card} tone="value" />
@@ -563,11 +852,17 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
               <ConversionTable
                 table={chain.table}
                 analysis={chain.analysis}
-                targetUnit={problem.target}
+                targetUnit={tableProblem.target}
                 domain={domain}
                 scope="P/"
                 startLabel="given"
-                answerLabel={isMolarity ? `part a: moles of ${named(fB)}` : 'your answer'}
+                answerLabel={
+                  isMolarity || gasLast
+                    ? `part a: moles of ${named(fB)}`
+                    : gasFirst
+                      ? 'part b: your answer'
+                      : 'your answer'
+                }
                 showCancellation={options.showCancellation}
                 showStatus={Boolean(result)}
                 answer={answer}
@@ -592,8 +887,11 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
               />
             )}
           </form>
+          )}
 
           <FeedbackPanel issues={[]} result={result} />
+
+          {gasLast && tableDone && gasPart(`Part b: liters of ${named(fB)} from PV = nRT`)}
 
           <section className="bank-section">
             <h3 className="bank-title">Your conversion factors</h3>

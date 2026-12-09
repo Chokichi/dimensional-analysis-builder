@@ -500,6 +500,8 @@ body {
 .factor-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .factor {
   display: inline-flex;
+  flex-wrap: wrap; /* a long factor wraps at the = on a phone */
+  max-width: 100%;
   align-items: center;
   gap: 7px;
   border: 1px solid var(--line);
@@ -906,4 +908,33 @@ body {
 .map-wrap.awaiting .stoich-map {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+
+/* ---------------------------- gases (level 2) ----------------------------- */
+.gas-given { margin: 0 0 8px; }
+.step-note { margin: 8px 0 0; font-size: 0.88rem; color: var(--ink-soft); }
+.factor-build .step-note { margin: 0 0 8px; }
+.r-pick { flex-wrap: wrap; }
+.gas-law { margin-top: 12px; }
+.gl-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 1.05rem;
+}
+.gl-lhs { font-style: italic; font-weight: 600; font-size: 1.2rem; }
+.gl-eq { font-size: 1.2rem; }
+.gl-frac { display: inline-flex; flex-direction: column; align-items: center; }
+.gl-top, .gl-bottom { display: flex; align-items: center; gap: 6px; padding: 2px 6px; white-space: nowrap; }
+.gl-bar { align-self: stretch; border-top: 2px solid var(--ink); }
+.gl-q { display: inline-flex; align-items: center; gap: 4px; }
+.gl-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.gl-x { color: var(--ink-soft); text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
+.gl-r-units {
+  display: inline-flex; flex-direction: column; align-items: center;
+  font-size: 0.8rem; line-height: 1.15;
+}
+.gl-r-bar { align-self: stretch; border-top: 1px solid currentColor; }
+.gl-row .answer-input input[readonly] { background: var(--accent-soft); }
+@media (max-width: 560px) {
+  .gl-row { font-size: 0.92rem; gap: 6px; }
+  .gl-top, .gl-bottom { gap: 4px; padding: 2px 2px; }
 }
