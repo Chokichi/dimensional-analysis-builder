@@ -185,11 +185,25 @@ export function checkColumnPairing(column, domain = UNIT_DOMAIN) {
         )} / ${label(den, domain)} just cancels to 1 and nothing converts. Use the two different sides.`,
       };
     }
-    return { status: 'ok' };
+    return { status: 'ok', factorId: num.factorId, numSide: num.side };
   }
 
   const fa = domain.factor(num.factorId);
   const fb = domain.factor(den.factorId);
+
+  // Two cards can carry the very same amount: "1 L NaOH" is a side of both
+  // 1000 mL NaOH = 1 L NaOH and 0.250 mol NaOH = 1 L NaOH. If the bottom card
+  // is exactly the other side of the top card's factor (or the other way
+  // round), the column *is* that factor, whichever card it was dragged from.
+  const other = (side) => (side === 'left' ? 'right' : 'left');
+  const same = (card, s) =>
+    s && card.unit === s.unit && Math.abs(card.value - s.value) <= 1e-9 * Math.abs(s.value);
+  if (fa && same(den, fa[other(num.side)])) {
+    return { status: 'ok', factorId: num.factorId, numSide: num.side };
+  }
+  if (fb && same(num, fb[other(den.side)])) {
+    return { status: 'ok', factorId: den.factorId, numSide: other(den.side) };
+  }
   const numQ = domain.quantity(num.unit);
   const denQ = domain.quantity(den.unit);
 
@@ -291,17 +305,19 @@ export function analyzeTable(table, targetUnit, domain = UNIT_DOMAIN) {
   // route leaves a unit and later comes back to it, and the two columns
   // multiply to 1. Distance does not matter -- a longer route through
   // different factors is fine, a return trip through the same one is not.
+  // Compared by the factor each column stands for, not the cards in it.
   const usable = [];
   table.columns.forEach((col, i) => {
-    if (columns[i]?.pairing.status === 'ok') usable.push({ i, col });
+    const p = columns[i]?.pairing;
+    if (p?.status === 'ok') usable.push({ i, col, factorId: p.factorId, numSide: p.numSide });
   });
 
   for (let a = 0; a < usable.length; a++) {
     for (let b = a + 1; b < usable.length; b++) {
       const first = usable[a];
       const later = usable[b];
-      if (first.col.num.factorId !== later.col.num.factorId) continue;
-      if (first.col.num.side === later.col.num.side) continue; // same way round
+      if (first.factorId !== later.factorId) continue;
+      if (first.numSide === later.numSide) continue; // same way round
 
       columns[first.i].redundant = true;
       columns[later.i].redundant = true;
@@ -314,7 +330,7 @@ export function analyzeTable(table, targetUnit, domain = UNIT_DOMAIN) {
         columnIndex: later.i,
         message:
           `Conversions ${first.i + 1} and ${later.i + 1} both use ${domain.describe(
-            domain.factor(first.col.num.factorId)
+            domain.factor(first.factorId)
           )}, once each way: ${first.i + 1} converts ${from} → ${to} and ${
             later.i + 1
           } converts ${to} → ${from}, so they undo each other` +
