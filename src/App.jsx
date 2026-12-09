@@ -9,6 +9,7 @@ import { FadePrompt, LevelBar, MAX_LEVEL } from './components/Levels.jsx';
 import { DEFAULT_ENABLED_IDS } from './data/conversionFactors.js';
 import { DEFAULT_REACTION_IDS } from './data/reactions.js';
 import { modeFromHash, modeFromUrl, syncModeToUrl } from './lib/startMode.js';
+import { THEMES, applyTheme, readTheme, saveTheme } from './lib/theme.js';
 
 const STORE_KEY = 'dimensional-analysis-builder.v2';
 
@@ -54,6 +55,7 @@ export default function App() {
   );
   // Questions solved in a row without a wrong check, at the current level.
   const [streak, setStreak] = useState({ count: 0, last: null });
+  const [theme, setTheme] = useState(readTheme);
   const [nudge, setNudge] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
 
@@ -73,6 +75,11 @@ export default function App() {
       /* private browsing, quota -- settings just will not persist */
     }
   }, [mode, enabledIds, reactionIds, options, stoichLevel]);
+
+  useEffect(() => {
+    applyTheme(theme);
+    saveTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     syncModeToUrl(mode);
@@ -132,6 +139,20 @@ export default function App() {
             <p className="tagline">Set up the conversion, then work out the answer yourself.</p>
           </div>
           <div className="head-actions">
+            <div className="seg theme-switch" role="group" aria-label="Color theme">
+              {THEMES.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`seg-btn${theme === id ? ' active' : ''}`}
+                  aria-pressed={theme === id}
+                  title={id === 'auto' ? "Follow this device's light or dark setting" : `Always ${label.toLowerCase()}`}
+                  onClick={() => setTheme(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button type="button" className="btn" onClick={() => active.current.nextProblem?.()}>
               New problem
             </button>

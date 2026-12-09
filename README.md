@@ -104,6 +104,13 @@ stops *convert 7.5 minutes to years*.
 To add a stem, edit `STEMS` in `src/data/problems.js`; `{q}` is replaced by the
 value and its unit.
 
+## Light and dark
+
+The **Auto · Light · Dark** switch in the header sets the colour theme. Auto
+follows the device's appearance setting; Light or Dark forces one, which helps
+on a projector. The choice is remembered on that device only, separately from
+the instructor settings.
+
 ## Starting in a particular mode
 
 | Link ends in | Opens in |

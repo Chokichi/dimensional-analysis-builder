@@ -159,7 +159,8 @@ body {
 }
 .app-head h1 { font-family: var(--serif); font-size: 1.4rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .tagline { margin: 4px 0 0; color: var(--ink-soft); font-size: 0.9rem; }
-.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.theme-switch { margin-bottom: 0; }
 
 .btn {
   font: inherit;
@@ -766,14 +767,14 @@ body {
   margin: 0;
   border-radius: 4px;
 }
-button.stem-part {
+.stem-part.is-clickable {
   cursor: pointer;
   padding: 1px 2px;
   border-bottom: 1.5px dashed var(--line-strong);
   border-radius: 4px 4px 0 0;
 }
-button.stem-part:hover { background: var(--accent-soft); border-bottom-color: var(--accent); }
-button.stem-part:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stem-part.is-clickable:hover { background: var(--accent-soft); border-bottom-color: var(--accent); }
+.stem-part.is-clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .stem-part.is-given { background: var(--value-soft); box-shadow: inset 0 -2px 0 var(--value); padding: 1px 3px; }
 .stem-part.is-find { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); padding: 1px 3px; }
 .stem-part.is-wrong { background: var(--bad-soft); box-shadow: inset 0 -2px 0 var(--bad); }

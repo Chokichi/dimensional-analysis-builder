@@ -456,9 +456,23 @@ export default function StoichPlanMode({ reactionIds, options, registerChain, on
         <p className={`prompt stem${stemClickable ? ' clickable' : ''}`}>
           {problem.parts.map((p) =>
             stemClickable && p.role !== 'punct' ? (
-              <button key={p.id} type="button" className={partClass(p)} onClick={() => pickPart(p)}>
+              // An inline span rather than a <button>: a button wraps as one
+              // box, so a long phrase broke into a centred block mid-sentence.
+              <span
+                key={p.id}
+                role="button"
+                tabIndex={0}
+                className={`${partClass(p)} is-clickable`}
+                onClick={() => pickPart(p)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    pickPart(p);
+                  }
+                }}
+              >
                 {p.text}
-              </button>
+              </span>
             ) : (
               <span key={p.id} className={partClass(p)}>{p.text}</span>
             )
